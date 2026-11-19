@@ -1,0 +1,195 @@
+package tui
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/schmitzillas/quest-tui/internal/domain"
+	"github.com/schmitzillas/quest-tui/internal/service"
+)
+
+type editField struct {
+	label string
+	value string
+}
+
+type editForm struct {
+	task    domain.Task
+	quest   domain.Quest
+	fields  []editField
+	index   int
+	cursor  int
+	kind    string
+	blockID int64
+}
+
+func (m *model) beginEdit() {
+	switch {
+	case m.tab == 4 && m.selection < len(m.quests):
+		q := m.quests[m.selection]
+		m.form = &editForm{quest: q, fields: []editField{
+			{"Name", q.Name}, {"Description", q.Description}, {"Color", q.Color},
+			{"Icon", q.Icon}, {"Time budget (0 clears)", strconv.Itoa(q.BudgetMin)},
+		}}
+	default:
+		t, ok := m.selected()
+		if !ok {
+			return
+		}
+		var tag string
+		if t.QuestID != nil {
+			tag = strconv.FormatInt(*t.QuestID, 10)
+		}
+		m.form = &editForm{task: t, fields: []editField{
+			{"Title", t.Title}, {"Notes", t.Notes}, {"Date (empty for inbox)", t.Day},
+			{"Start (HH:MM)", t.StartAt}, {"Estimate (minutes)", strconv.Itoa(t.EstimateMin)},
+			{"Quest (ID or name)", tag},
+		}}
+	}
+	m.form.cursor = len([]rune(m.form.fields[0].value))
+	m.message = ""
+}
+
+func singleLine(input string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			return ' '
+		case r < ' ' || r == 127:
+			return -1
+		default:
+			return r
+		}
+	}, input)
+}
+
+func (f *editForm) insert(input string) {
+	field := &f.fields[f.index]
+	old := []rune(field.value)
+	field.value = string(old[:f.cursor]) + input + string(old[f.cursor:])
+	f.cursor += len([]rune(input))
+}
+
+func (m *model) updateForm(msg tea.KeyPressMsg) {
+	f := m.form
+	field := &f.fields[f.index]
+	runes := []rune(field.value)
+	switch msg.String() {
+	case "esc":
+		m.form = nil
+		m.message = ""
+	case "enter":
+		if err := m.saveForm(); err != nil {
+			m.message = err.Error()
+		} else {
+			m.form = nil
+			m.message = "Saved"
+			m.refresh()
+		}
+	case "tab", "down":
+		f.index = (f.index + 1) % len(f.fields)
+		f.cursor = len([]rune(f.fields[f.index].value))
+	case "shift+tab", "up":
+		f.index = (f.index + len(f.fields) - 1) % len(f.fields)
+		f.cursor = len([]rune(f.fields[f.index].value))
+	case "left":
+		f.cursor = max(0, f.cursor-1)
+	case "right":
+		f.cursor = min(len(runes), f.cursor+1)
+	case "home":
+		f.cursor = 0
+	case "end":
+		f.cursor = len(runes)
+	case "ctrl+u":
+		field.value, f.cursor = "", 0
+	case "backspace":
+		if f.cursor > 0 {
+			field.value = string(runes[:f.cursor-1]) + string(runes[f.cursor:])
+			f.cursor--
+		}
+	case "delete":
+		if f.cursor < len(runes) {
+			field.value = string(runes[:f.cursor]) + string(runes[f.cursor+1:])
+		}
+	default:
+		f.insert(singleLine(msg.Key().Text))
+	}
+}
+
+func (m model) saveForm() error {
+	f := m.form
+	switch f.kind {
+	case "block":
+		_, err := m.svc.SaveBlock(f.blockID, f.fields[0].value, f.fields[1].value, f.fields[2].value, m.day.Location())
+		return err
+	case "actual":
+		id, err := strconv.ParseInt(strings.TrimSpace(f.fields[0].value), 10, 64)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("enter a valid task ID")
+		}
+		start, end, err := service.ParseInterval(f.fields[1].value, f.fields[2].value, m.day.Location())
+		if err != nil {
+			return err
+		}
+		return m.db.LogInterval(id, start, end)
+	}
+	if f.quest.ID != 0 {
+		q := f.quest
+		q.Name, q.Description, q.Color, q.Icon = f.fields[0].value, f.fields[1].value, f.fields[2].value, f.fields[3].value
+		minutes, err := service.ParseMinutes(f.fields[4].value)
+		if err != nil {
+			return err
+		}
+		if minutes > domain.MaxBudgetMinutes {
+			return fmt.Errorf("quest budget is too large")
+		}
+		q.BudgetMin = int(minutes)
+		return m.db.UpdateQuest(q)
+	}
+	t := f.task
+	t.Title, t.Notes, t.StartAt = f.fields[0].value, f.fields[1].value, strings.TrimSpace(f.fields[3].value)
+	day, err := service.ParseDay(f.fields[2].value, time.Now())
+	if err != nil {
+		return err
+	}
+	t.Day = day
+	if day == "" {
+		t.StartAt = ""
+	}
+	t.EstimateMin, err = strconv.Atoi(strings.TrimSpace(f.fields[4].value))
+	if err != nil {
+		return fmt.Errorf("estimate must be a whole number of minutes")
+	}
+	t.QuestID, err = m.svc.ResolveQuest(f.fields[5].value)
+	if err != nil {
+		return err
+	}
+	return m.db.UpdateTask(t)
+}
+
+func (f editForm) view() string {
+	title := "EDIT TASK"
+	switch {
+	case f.kind == "block":
+		title = "PLANNED TIME BLOCK"
+	case f.kind == "actual":
+		title = "LOG WORK"
+	case f.quest.ID != 0:
+		title = "EDIT QUEST"
+	}
+	lines := []string{accent(title), ""}
+	for i, field := range f.fields {
+		value := singleLine(field.value)
+		if i == f.index {
+			runes := []rune(value)
+			cursor := min(f.cursor, len(runes))
+			lines = append(lines, accent("› "+field.label)+"  "+string(runes[:cursor])+"▏"+string(runes[cursor:]))
+		} else {
+			lines = append(lines, "  "+dim(field.label)+"  "+value)
+		}
+	}
+	return strings.Join(append(lines, "", dim("Tab next field · Ctrl+U clear · Enter save · Esc cancel")), "\n")
+}

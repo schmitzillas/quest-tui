@@ -1,0 +1,8 @@
+*.db
+*.db-wal
+*.db-shm
+/quest
+/quest.exe
+/bin/
+*.sqlite3
+.DS_Store
