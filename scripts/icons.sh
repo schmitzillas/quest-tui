@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate platform icons from assets/mission.svg.
-# Needs rsvg-convert and ImageMagick; writes assets/mission.ico and assets/mission.icns.
+# Needs rsvg-convert, ImageMagick and Go. Writes assets/mission.ico, assets/mission.icns
+# and the Windows resources cmd/quest/rsrc_windows_*.syso (icon inside quest.exe).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
@@ -25,4 +26,10 @@ for tag, size in chunks:
     body += tag.encode() + struct.pack(">I", len(data) + 8) + data
 open(out, "wb").write(b"icns" + struct.pack(">I", len(body) + 8) + body)
 PY
-echo "wrote assets/mission.ico and assets/mission.icns"
+# Windows: embed the icon and version info into quest.exe. Go links *_windows_*.syso
+# files automatically when building for Windows; other platforms ignore them.
+go run github.com/tc-hib/go-winres@v0.3.3 simply --icon assets/mission.ico --arch amd64,arm64 \
+  --out cmd/quest/rsrc --manifest cli --product-name Mission \
+  --file-description "Mission – missions, plan, calendar and focus" --original-filename quest.exe
+
+echo "wrote assets/mission.ico, assets/mission.icns and cmd/quest/rsrc_windows_*.syso"
