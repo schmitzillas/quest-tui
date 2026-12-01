@@ -10,33 +10,10 @@ import (
 )
 
 func (m model) dayStep(direction int) int {
-	if m.tab == 5 || m.tab == 4 {
+	if m.tab == tabReview || m.tab == tabQuests {
 		return direction * 7
 	}
 	return direction
-}
-
-func (m *model) confirmQuest(action string) {
-	q := m.quests[m.selection]
-	m.questAction, m.editTaskID = action, q.ID
-	m.inputMode, m.input = "quest status", ""
-	m.message = fmt.Sprintf("Type yes to %s %s", action, singleLine(q.Name))
-}
-
-func (m *model) updateQuestStatus(answer string) error {
-	if !strings.EqualFold(answer, "yes") {
-		return fmt.Errorf("type yes to confirm or Esc to cancel")
-	}
-	switch m.questAction {
-	case "complete":
-		return m.db.CompleteQuest(m.editTaskID)
-	case "reopen":
-		return m.db.ReopenQuest(m.editTaskID)
-	case "archive", "restore":
-		return m.db.ArchiveQuest(m.editTaskID, m.questAction == "archive")
-	default:
-		return fmt.Errorf("unknown quest action")
-	}
 }
 
 func (m model) questView() string {
@@ -175,14 +152,14 @@ func (m model) reportHeight() int {
 	if m.message != "" {
 		height--
 	}
-	if m.inputMode != "" {
+	if m.inputMode != inputNone {
 		height--
 	}
 	return max(1, height)
 }
 
 func (m model) reportMaxOffset() int {
-	if m.tab == 4 {
+	if m.tab == tabQuests {
 		return max(0, len(m.questLines())-m.reportHeight())
 	}
 	return max(0, len(m.reviewLines())-m.reportHeight())

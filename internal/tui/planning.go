@@ -10,7 +10,7 @@ import (
 )
 
 func (m *model) reorder(key string) {
-	if (m.tab != 0 && m.tab != 1) || m.search != "" {
+	if (m.tab != tabHome && m.tab != tabPlan) || m.search != "" {
 		return
 	}
 	task, ok := m.selected()
@@ -21,7 +21,12 @@ func (m *model) reorder(key string) {
 	if key == "K" {
 		direction = -1
 	}
-	m.message = displayErr(m.db.ReorderTask(task.ID, direction, m.tab == 0 && !m.inbox))
+	same := m.tab == tabHome && !m.inbox
+	err := m.db.ReorderTask(task.ID, direction, same)
+	if err == nil {
+		m.pushUndo("reorder", func() error { return m.db.ReorderTask(task.ID, -direction, same) })
+	}
+	m.message = displayErr(err)
 	m.refresh()
 	for i, candidate := range m.visibleTasks() {
 		if candidate.ID == task.ID {
@@ -46,7 +51,7 @@ func (m model) weekHeading(title string) string {
 }
 
 func (m *model) loadCalendar() {
-	if m.tab != 0 && m.tab != 2 {
+	if m.tab != tabHome && m.tab != tabCalendar {
 		return
 	}
 	from := domain.WeekStart(m.day)
@@ -209,11 +214,19 @@ func (m *model) shiftBlock(minutes int, resize bool) {
 		m.message = "No planned block here"
 		return
 	}
-	delta := time.Duration(minutes) * time.Minute
+	loc := m.day.Location()
 	block := item.TimeBlock
-	block.End = block.End.Add(delta)
-	if !resize {
-		block.Start = block.Start.Add(delta)
+	switch {
+	case !resize && minutes%(24*60) == 0:
+		// Whole days keep the wall-clock time across DST changes.
+		days := minutes / (24 * 60)
+		block.Start = block.Start.In(loc).AddDate(0, 0, days)
+		block.End = block.End.In(loc).AddDate(0, 0, days)
+	case resize:
+		block.End = block.End.Add(time.Duration(minutes) * time.Minute)
+	default:
+		block.Start = block.Start.Add(time.Duration(minutes) * time.Minute)
+		block.End = block.End.Add(time.Duration(minutes) * time.Minute)
 	}
 	if !block.End.After(block.Start) {
 		m.message = "A block needs at least a few minutes"
@@ -224,8 +237,12 @@ func (m *model) shiftBlock(minutes int, resize bool) {
 		m.message = err.Error()
 		return
 	}
-	loc := m.day.Location()
-	m.message = fmt.Sprintf("%s  %s–%s", singleLine(item.Title), block.Start.In(loc).Format("15:04"), block.End.In(loc).Format("15:04"))
+	label := "move block"
+	if resize {
+		label = "resize block"
+	}
+	m.undoBlock(label, item.TimeBlock, id)
+	m.message = fmt.Sprintf("%s  %s–%s · u undo", singleLine(item.Title), block.Start.In(loc).Format("15:04"), block.End.In(loc).Format("15:04"))
 	if !resize {
 		// Keep the cursor on the block, also when it crosses midnight.
 		start := block.Start.In(loc)

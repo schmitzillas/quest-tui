@@ -140,12 +140,21 @@ func (m *model) applyPicker(purpose string, task domain.Task) {
 		m.message = err.Error()
 		return
 	}
+	m.undoBlock("plan block", domain.TimeBlock{}, id)
 	if task.Day == "" {
 		// A task planned on the calendar leaves the inbox for that day.
-		if err := m.db.MoveTask(task.ID, m.day.Format(service.DayLayout)); err != nil {
+		if err := m.moveTask(task, m.day.Format(service.DayLayout)); err != nil {
 			m.message = err.Error()
 			return
 		}
+		// One undo removes both the block and the move.
+		move, block := m.history[len(m.history)-1], m.history[len(m.history)-2]
+		m.history = append(m.history[:len(m.history)-2], undoEntry{label: "plan block", run: func() error {
+			if err := move.run(); err != nil {
+				return err
+			}
+			return block.run()
+		}})
 	}
 	m.message = fmt.Sprintf("Planned %s  %s–%s · J/K move · +/- length", singleLine(task.Title), start.Format("15:04"), end.Format("15:04"))
 	m.refresh()

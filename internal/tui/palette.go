@@ -33,6 +33,7 @@ var paletteCommands = []paletteItem{
 	{label: "Edit selection", key: "e"},
 	{label: "Start or open focus", key: "f"},
 	{label: "Stop focus session", key: "s"},
+	{label: "Undo last change", key: "u"},
 	{label: "Filter tasks in this view", key: "filter"},
 	{label: "Keyboard shortcuts", key: "?"},
 }
@@ -153,7 +154,7 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 			m.message = err.Error()
 			return m, nil
 		}
-		m.tab, m.selection, m.search = 0, 0, ""
+		m.tab, m.selection, m.search = tabHome, 0, ""
 		m.inbox = task.Day == ""
 		if !m.inbox {
 			m.day, err = time.ParseInLocation(service.DayLayout, task.Day, m.day.Location())
@@ -171,7 +172,7 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "Quest":
-		m.tab, m.selection, m.reportOffset, m.questDetails = 4, 0, 0, false
+		m.tab, m.selection, m.reportOffset, m.questDetails = tabQuests, 0, 0, false
 		m.refresh()
 		for i, quest := range m.quests {
 			if quest.ID == item.id {
@@ -183,13 +184,13 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 	}
 	switch item.key {
 	case "new task", "inbox":
-		m.tab, m.inbox, m.selection, m.search = 0, true, 0, ""
+		m.tab, m.inbox, m.selection, m.search = tabHome, true, 0, ""
 		m.refresh()
 		if item.key == "new task" {
-			m.inputMode, m.input = "task", ""
+			m.inputMode, m.input = inputTask, ""
 		}
 	case "filter":
-		m.inputMode, m.input = "search", m.search
+		m.inputMode, m.input = inputSearch, m.search
 	default:
 		key, _ := utf8.DecodeRuneInString(item.key)
 		return m.Update(tea.KeyPressMsg{Code: key, Text: item.key})
@@ -226,34 +227,4 @@ func (m model) paletteView() string {
 		lines = append(lines, dim("No matches"))
 	}
 	return strings.Join(lines, "\n")
-}
-
-var shortcutLines = []string{
-	"1–6   Home, Plan, Calendar, Focus, Quests, Review",
-	"/ or Ctrl+K   Search tasks, quests, views and commands",
-	":     Command palette",
-	"j/k   Select or scroll      h/l   Change day or week",
-	"[/]   Previous/next week   t     Today",
-	"n     New item             e     Edit selection",
-	"i     Inbox                p     Move to the shown day",
-	"m     Move (h/l picks day) J/K   Reorder tasks",
-	"r     Repeat task          x     Delete with confirmation",
-	"Space Complete/reopen",
-	"f     Focus task           F     Switch focus task",
-	"Focus   p Pause/resume · s Stop · Space Save and complete",
-	"Calendar   n Plan block from task list · a Log work",
-	"           J/K move ±1 row · +/- length · H/L ±1 day",
-	"           z zoom 30/60/15 min · o cycle overlaps · e edit",
-	"Move      h/l day · [/] week · t today · T tomorrow",
-	"           w next week · i inbox · Enter confirm",
-	"Quests   v Details · z Archive/restore",
-	"Review   g Set weekly goal",
-	"Esc   Back or cancel       q     Quit",
-}
-
-func (m model) helpView() string {
-	count := max(1, m.height-10)
-	start := min(m.helpOffset, max(0, len(shortcutLines)-count))
-	lines := shortcutLines[start:min(start+count, len(shortcutLines))]
-	return accent("KEYBOARD SHORTCUTS") + "\n\n" + strings.Join(lines, "\n")
 }

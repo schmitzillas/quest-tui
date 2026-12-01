@@ -14,6 +14,7 @@ type moveState struct {
 	task   domain.Task
 	target time.Time
 	inbox  bool
+	block  *domain.CalendarItem // set when moving a calendar block instead of a task
 }
 
 func (m *model) beginMove(target time.Time) {
@@ -48,21 +49,36 @@ func (m model) updateMover(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Next Monday.
 		mv.target, mv.inbox = domain.WeekStart(today).AddDate(0, 0, 7), false
 	case "i":
-		mv.inbox = true
+		mv.inbox = mv.block == nil
 	case "enter", "m", "p":
 		day := mv.target.Format(service.DayLayout)
 		if mv.inbox {
 			day = ""
 		}
 		m.mover = nil
-		if err := m.svc.MoveTask(mv.task.ID, day); err != nil {
+		if mv.block != nil {
+			from := mv.block.Start.In(m.day.Location())
+			days := civilDays(from, mv.target)
+			if days != 0 {
+				m.shiftBlock(days*24*60, false)
+			}
+			break
+		}
+		if err := m.moveTask(mv.task, day); err != nil {
 			m.message = err.Error()
 			break
 		}
-		m.message = "Moved to " + m.moveLabel(mv)
+		m.message = "Moved to " + m.moveLabel(mv) + " · u undo"
 		m.refresh()
 	}
 	return m, nil
+}
+
+// civilDays counts calendar days from a to b, ignoring DST hour shifts.
+func civilDays(a, b time.Time) int {
+	ua := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
+	ub := time.Date(b.Year(), b.Month(), b.Day(), 0, 0, 0, 0, time.UTC)
+	return int(ub.Sub(ua).Hours() / 24)
 }
 
 func (m model) moveLabel(mv *moveState) string {
@@ -97,7 +113,10 @@ func (m model) moverPrompt() string {
 		}
 	}
 	inbox := dim(" Inbox ")
-	if mv.inbox {
+	switch {
+	case mv.block != nil:
+		inbox = ""
+	case mv.inbox:
 		inbox = activeTab("Inbox")
 	}
 	return fmt.Sprintf("  %s %s → %s\n  %s %s",

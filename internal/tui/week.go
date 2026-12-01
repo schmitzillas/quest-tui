@@ -28,59 +28,101 @@ func (m model) dayHeading(day time.Time) string {
 }
 
 func (m model) plan() string {
-	first, count, width := m.weekColumns(m.width, 16)
+	// The inbox sits left of the days so tasks can be pulled onto them.
+	// Below 130 columns the inbox column appears only while it has the selection.
+	inboxWidth := 0
+	if m.width >= 130 || m.planInbox && m.width >= 60 {
+		inboxWidth = max(18, m.width/8)
+	}
+	first, count, width := m.weekColumns(m.width-inboxWidth, 16)
 	height := max(6, m.bodyHeight()-2)
-	inner := boxInner(width)
 	limit := max(1, height-7)
-	columns := make([]string, 0, count)
+	columns := make([]string, 0, count+1)
+	if inboxWidth > 0 || m.planInbox {
+		if inboxWidth == 0 {
+			// Too narrow for both: show only the inbox while it has the selection.
+			inboxWidth, count = m.width, 0
+		}
+		var inbox []domain.Task
+		for _, task := range m.tasks {
+			if task.Day == "" && m.matchesSearch(task) {
+				inbox = append(inbox, task)
+			}
+		}
+		heading := lipgloss.NewStyle().Foreground(muted).Bold(true).Render(fmt.Sprintf("INBOX %d", len(inbox)))
+		if m.planInbox {
+			heading = accent(fmt.Sprintf("INBOX %d", len(inbox)))
+		}
+		columns = append(columns, m.planColumn(heading, inbox, inboxWidth, height, limit, m.planInbox))
+	}
 	for i := 0; i < count; i++ {
 		day := first.AddDate(0, 0, i)
 		date := day.Format(service.DayLayout)
-		selected := date == m.day.Format(service.DayLayout)
-		column := []string{m.dayHeading(day), ""}
 		var tasks []domain.Task
 		for _, task := range m.tasks {
-			if task.Day == date && strings.Contains(strings.ToLower(task.Title), strings.ToLower(m.search)) {
+			if task.Day == date && m.matchesSearch(task) {
 				tasks = append(tasks, task)
 			}
 		}
-		start, end := 0, min(len(tasks), limit)
-		if selected {
-			start, end = m.visibleRange(len(tasks), limit)
-		}
-		for index := start; index < end; index++ {
-			task := tasks[index]
-			marker := "○"
-			switch {
-			case task.Done:
-				marker = "✓"
-			case task.Recurring:
-				marker = "↻"
-			}
-			title := ansi.Truncate(singleLine(task.Title), max(1, inner-2), "…")
-			name := text(title)
-			switch {
-			case selected && index == m.selection:
-				name = accent(title)
-			case task.Done:
-				name = dim(title)
-			}
-			column = append(column, lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render(marker)+" "+name)
-		}
-		if len(tasks) == 0 {
-			column = append(column, dim("·"))
-		}
-		if len(tasks) > limit {
-			column = append(column, dim(fmt.Sprintf("%d–%d/%d", start+1, end, len(tasks))))
-		}
-		style := lipgloss.NewStyle().Width(width).Height(height).Padding(1, 2).
-			Border(lipgloss.RoundedBorder()).BorderForeground(border).Background(panel)
-		if selected {
-			style = style.BorderForeground(orange)
-		}
-		columns = append(columns, style.Render(strings.Join(column, "\n")))
+		selected := !m.planInbox && date == m.day.Format(service.DayLayout)
+		columns = append(columns, m.planColumn(m.dayHeading(day), tasks, width, height, limit, selected))
 	}
-	return m.weekHeading("PLAN") + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top, columns...)
+	heading := m.weekHeading("PLAN")
+	if inboxWidth == 0 {
+		open := 0
+		for _, task := range m.tasks {
+			if task.Day == "" && !task.Done {
+				open++
+			}
+		}
+		heading += dim(fmt.Sprintf("  ·  Inbox %d ", open)) + cyan("i")
+	}
+	return heading + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top, columns...)
+}
+
+func (m model) matchesSearch(task domain.Task) bool {
+	return strings.Contains(strings.ToLower(task.Title), strings.ToLower(m.search))
+}
+
+// planColumn renders one boxed task list; selected marks the column holding the cursor.
+func (m model) planColumn(heading string, tasks []domain.Task, width, height, limit int, selected bool) string {
+	inner := boxInner(width)
+	column := []string{heading, ""}
+	start, end := 0, min(len(tasks), limit)
+	if selected {
+		start, end = m.visibleRange(len(tasks), limit)
+	}
+	for index := start; index < end; index++ {
+		task := tasks[index]
+		marker := "○"
+		switch {
+		case task.Done:
+			marker = "✓"
+		case task.Recurring:
+			marker = "↻"
+		}
+		title := ansi.Truncate(singleLine(task.Title), max(1, inner-2), "…")
+		name := text(title)
+		switch {
+		case selected && index == m.selection:
+			name = accent(title)
+		case task.Done:
+			name = dim(title)
+		}
+		column = append(column, lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render(marker)+" "+name)
+	}
+	if len(tasks) == 0 {
+		column = append(column, dim("·"))
+	}
+	if len(tasks) > limit {
+		column = append(column, dim(fmt.Sprintf("%d–%d/%d", start+1, end, len(tasks))))
+	}
+	style := lipgloss.NewStyle().Width(width).Height(height).Padding(1, 2).
+		Border(lipgloss.RoundedBorder()).BorderForeground(border).Background(panel)
+	if selected {
+		style = style.BorderForeground(orange)
+	}
+	return style.Render(strings.Join(column, "\n"))
 }
 
 // cellPainter styles every fragment of a calendar cell with the same background,
@@ -139,7 +181,31 @@ func (m model) calendarCell(day time.Time, minute, width int, cursor bool) strin
 	if overlap {
 		write(red, true, "!")
 	}
-	if len(items) > 0 {
+	if m.calendarDayView && len(items) > 0 {
+		// Day view has room for every item with times and quest.
+		loc := day.Location()
+		for n, item := range items {
+			if n > 0 {
+				write(muted, false, "   ")
+			}
+			fg := m.itemColor(item).GetForeground()
+			if item.Start.In(loc).Before(clockAt(day, minute)) {
+				write(fg, false, "┃ ")
+				write(muted, false, singleLine(item.Title))
+				continue
+			}
+			marker := "◇"
+			if item.Actual {
+				marker = "◆"
+			}
+			write(fg, true, marker+" ")
+			write(muted, false, item.Start.In(loc).Format("15:04")+"–"+item.End.In(loc).Format("15:04")+" ")
+			write(pale, true, singleLine(item.Title))
+			if task, ok := m.taskByID(item.TaskID); ok && task.QuestName != "" {
+				write(fg, false, "  ● "+singleLine(task.QuestName))
+			}
+		}
+	} else if len(items) > 0 {
 		item := items[0]
 		fg := m.itemColor(item).GetForeground()
 		start := item.Start.In(day.Location())
@@ -177,13 +243,98 @@ func (m model) calendar() string {
 	if m.calendarErr != nil {
 		return warn(m.calendarErr.Error())
 	}
+	sidebar := 0
+	if m.calendarDayView && m.width >= 80 || m.width >= 140 {
+		sidebar = min(40, max(26, m.width/4))
+	}
+	if sidebar == 0 {
+		return m.calendarGrid(m.width)
+	}
+	grid := m.calendarGrid(m.width - sidebar - 2)
+	height := strings.Count(grid, "\n") + 1
+	return lipgloss.JoinHorizontal(lipgloss.Top, grid, "  ", m.calendarSidebar(sidebar, height))
+}
+
+func (m model) taskByID(id int64) (domain.Task, bool) {
+	for _, task := range m.tasks {
+		if task.ID == id {
+			return task, true
+		}
+	}
+	return domain.Task{}, false
+}
+
+// unplannedTasks are the open tasks listed on day without a planned block that day.
+func (m model) unplannedTasks(day time.Time) []domain.Task {
+	date := day.Format(service.DayLayout)
+	planned := map[int64]bool{}
+	for _, item := range m.calendarItems {
+		if !item.Actual && item.Start.In(day.Location()).Format(service.DayLayout) == date {
+			planned[item.TaskID] = true
+		}
+	}
+	var out []domain.Task
+	for _, task := range m.tasks {
+		if task.Day == date && !task.Done && !planned[task.ID] {
+			out = append(out, task)
+		}
+	}
+	return out
+}
+
+func (m model) calendarSidebar(width, height int) string {
+	inner := boxInner(width)
+	line := func(task domain.Task) string {
+		estimate := ""
+		if task.EstimateMin > 0 {
+			estimate = "  " + domain.HumanDuration(int64(task.EstimateMin)*60)
+		}
+		title := ansi.Truncate(singleLine(task.Title), max(1, inner-2-ansi.StringWidth(estimate)), "…")
+		return lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render("○") + " " + text(title) + dim(estimate)
+	}
+	lines := []string{section("Not yet planned"), dim(m.day.Format("Mon 02 Jan")), ""}
+	unplanned := m.unplannedTasks(m.day)
+	var total int
+	for _, task := range unplanned {
+		total += task.EstimateMin
+	}
+	room := max(1, height-12)
+	for i, task := range unplanned {
+		if i == room {
+			lines = append(lines, dim(fmt.Sprintf("+%d more", len(unplanned)-room)))
+			break
+		}
+		lines = append(lines, line(task))
+	}
+	if len(unplanned) == 0 {
+		lines = append(lines, dim("Everything is planned ✓"))
+	} else if total > 0 {
+		lines = append(lines, dim("Σ "+domain.HumanDuration(int64(total)*60)))
+	}
+	var inbox int
+	for _, task := range m.tasks {
+		if task.Day == "" && !task.Done {
+			inbox++
+		}
+	}
+	lines = append(lines, "", section("Inbox")+dim(fmt.Sprintf("  %d open", inbox)), "",
+		cyan("n")+dim(" plans at "+minuteLabel(m.calendarMin)))
+	return boxSized(strings.Join(lines, "\n"), width, height)
+}
+
+func (m model) calendarGrid(totalWidth int) string {
 	const gutter = 8
-	first, count, width := m.weekColumns(m.width-gutter, 15)
+	first, count, width := m.weekColumns(totalWidth-gutter, 15)
+	heading := m.weekHeading("CALENDAR")
+	if m.calendarDayView {
+		first, count, width = clockAt(m.day, 0), 1, max(10, totalWidth-gutter)
+		heading = accent("CALENDAR") + "  " + dim("Day view · "+m.day.Format("Monday, 02 January"))
+	}
 	legend := lipgloss.NewStyle().Foreground(amber).Render("◇") + dim(" planned   ") +
 		lipgloss.NewStyle().Foreground(teal).Render("◆") + dim(" worked   ") +
 		lipgloss.NewStyle().Foreground(red).Render("!") + dim(" conflict   ") +
-		accent("━") + dim(" now") + dim(fmt.Sprintf("   ·   %d min per row (z)", m.step()))
-	out := m.weekHeading("CALENDAR") + "\n" + legend + "\n" + strings.Repeat(" ", gutter)
+		accent("━") + dim(" now") + dim(fmt.Sprintf("   ·   %d min per row", m.step()))
+	out := heading + "\n" + legend + "\n" + strings.Repeat(" ", gutter)
 	for i := 0; i < count; i++ {
 		out += lipgloss.NewStyle().Width(width).Render(m.dayHeading(first.AddDate(0, 0, i)))
 	}
@@ -228,7 +379,7 @@ func (m model) calendar() string {
 	if selected, ok := m.selectedCalendarBlock(); ok {
 		loc := m.day.Location()
 		detail := m.itemColor(selected).Render("◇ ") + text(singleLine(selected.Title)) +
-			dim(fmt.Sprintf("  ·  %s–%s  ·  task #%d", selected.Start.In(loc).Format("15:04"), selected.End.In(loc).Format("15:04"), selected.TaskID))
+			dim(fmt.Sprintf("  ·  %s–%s", selected.Start.In(loc).Format("15:04"), selected.End.In(loc).Format("15:04")))
 		if _, overlap := m.itemsInRange(m.day, m.calendarMin, step); overlap {
 			detail += "  " + warn("! conflict") + dim(" · o next block")
 		}

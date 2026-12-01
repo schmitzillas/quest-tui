@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -28,7 +27,7 @@ type model struct {
 	tasks           []domain.Task
 	quests          []domain.Quest
 	selection       int
-	inputMode       string
+	inputMode       inputKind
 	editTaskID      int64
 	input           string
 	inbox           bool
@@ -45,7 +44,10 @@ type model struct {
 	questProgress   []domain.QuestProgress
 	reportOffset    int
 	questDetails    bool
-	questAction     string
+	planInbox       bool // Plan: the inbox column has the selection
+	calendarDayView bool
+	history         []undoEntry
+	confirm         *confirmState
 	reviewErr       error
 	todaySeconds    int64
 	weekQuestTime   int64
@@ -85,7 +87,7 @@ func (m *model) refresh() {
 
 func (m *model) load() error {
 	through := m.day
-	if m.tab == 1 || m.tab == 2 {
+	if m.tab == tabPlan || m.tab == tabCalendar {
 		through = domain.WeekStart(m.day).AddDate(0, 0, 6)
 	}
 	tasks, err := m.svc.Tasks("", through)
@@ -101,7 +103,7 @@ func (m *model) load() error {
 		return fmt.Errorf("load focus session: %w", err)
 	}
 	hasFocus := err == nil
-	if m.tab == 0 {
+	if m.tab == tabHome {
 		m.todaySeconds, m.weekQuestTime, err = m.svc.CurrentWork(time.Now())
 		if err != nil {
 			return fmt.Errorf("load current totals: %w", err)
@@ -112,7 +114,7 @@ func (m *model) load() error {
 		}
 		m.weekGoalSeconds = goal * 60
 	}
-	if m.tab == 4 {
+	if m.tab == tabQuests {
 		m.questProgress, err = m.svc.QuestProgress(m.day)
 		if err != nil {
 			return fmt.Errorf("load quest progress: %w", err)
@@ -122,7 +124,7 @@ func (m *model) load() error {
 	m.active, m.hasFocus = active, hasFocus
 	m.loadFocusTitle()
 	count := len(m.visibleTasks())
-	if m.tab == 4 {
+	if m.tab == tabQuests {
 		count = len(m.quests)
 	}
 	m.selection = min(m.selection, max(0, count-1))
@@ -132,7 +134,7 @@ func (m *model) load() error {
 }
 
 func (m *model) loadReview() {
-	if m.tab != 5 {
+	if m.tab != tabReview {
 		return
 	}
 	m.weeklyReview, m.reviewErr = m.svc.Review(m.day)
@@ -142,16 +144,16 @@ func (m model) visibleTasks() []domain.Task {
 	day := m.day.Format("2006-01-02")
 	out := []domain.Task{}
 	for _, t := range m.tasks {
-		if m.tab == 0 && m.inbox && t.Day != "" {
+		if m.inboxMode() && t.Day != "" {
 			continue
 		}
-		if m.tab == 0 && m.inbox || m.tab == 4 || m.tab == 5 || m.tab == 3 || t.Day == day {
+		if m.inboxMode() || m.tab == tabQuests || m.tab == tabReview || m.tab == tabFocus || t.Day == day {
 			if m.search == "" || strings.Contains(strings.ToLower(t.Title), strings.ToLower(m.search)) {
 				out = append(out, t)
 			}
 		}
 	}
-	if m.tab == 0 && !m.inbox {
+	if m.tab == tabHome && !m.inbox {
 		sort.SliceStable(out, func(i, j int) bool {
 			return out[i].QuestID != nil && out[j].QuestID == nil
 		})
@@ -165,7 +167,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	case tickMsg:
 		m.now = time.Time(msg)
-		if m.tab == 3 || (m.hasFocus && m.now.Second()%5 == 0) {
+		if m.tab == tabFocus || (m.hasFocus && m.now.Second()%5 == 0) {
 			m.refreshFocus()
 		}
 		m.expireMessage()
@@ -179,388 +181,50 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.picker.index = 0
 		} else if m.form != nil {
 			m.form.insert(singleLine(msg.Content))
-		} else if m.inputMode != "" {
+		} else if m.inputMode != inputNone {
 			m.input += singleLine(msg.Content)
 		}
 	case tea.KeyPressMsg:
 		key := msg.String()
-		if m.palette != nil {
+		switch {
+		case m.palette != nil:
 			return m.updatePalette(msg)
-		}
-		if m.picker != nil {
+		case m.picker != nil:
 			return m.updatePicker(msg)
-		}
-		if m.mover != nil {
+		case m.mover != nil:
 			return m.updateMover(msg)
-		}
-		if m.helpOpen {
+		case m.confirm != nil:
+			m.answerConfirm(key)
+		case m.helpOpen:
 			switch key {
-			case "esc", "?":
+			case "esc", "?", "q":
 				m.helpOpen = false
 			case "j", "down":
-				m.helpOffset = min(m.helpOffset+1, max(0, len(shortcutLines)-max(1, m.height-10)))
+				m.helpOffset = min(m.helpOffset+1, max(0, len(m.helpLines())-max(1, m.bodyHeight()-2)))
 			case "k", "up":
 				m.helpOffset = max(0, m.helpOffset-1)
 			}
-			return m, nil
-		}
-		oldTab, oldDay := m.tab, m.day.Format(service.DayLayout)
-		if m.form != nil {
+		case m.form != nil:
 			m.updateForm(msg)
-			return m, nil
-		}
-		if m.inputMode != "" {
-			switch key {
-			case "esc":
-				m.inputMode = ""
-				m.input = ""
-				m.message = "Cancelled"
-			case "enter":
-				m.submitInput()
-			case "backspace":
-				if len(m.input) > 0 {
-					_, size := utf8.DecodeLastRuneInString(m.input)
-					m.input = m.input[:len(m.input)-size]
-				}
-			case "space":
-				m.input += " "
-			default:
-				if utf8.RuneCountInString(key) == 1 && len(key) > 0 {
-					m.input += key
-				}
-			}
-			return m, nil
-		}
-		switch key {
-		case "ctrl+c", "q":
-			return m, tea.Quit
-		case "1", "2", "3", "4", "5", "6":
-			m.tab = int(key[0] - '1')
-			if m.tab == 0 {
-				m.inbox = false
-			}
-			m.selection = 0
-		case "tab":
-			m.tab = (m.tab + 1) % 6
-			m.selection = 0
-		case "shift+tab":
-			m.tab = (m.tab + 5) % 6
-			m.selection = 0
-		case "j", "down":
-			if m.tab == 5 || (m.tab == 4 && m.questDetails) {
-				m.reportOffset = min(m.reportOffset+1, m.reportMaxOffset())
-				break
-			}
-			if m.tab == 2 {
-				m.calendarMin = min(24*60-m.step(), m.calendarMin+m.step())
-				m.calendarOverlap = 0
-				break
-			}
-			count := len(m.visibleTasks())
-			if m.tab == 4 {
-				count = len(m.quests)
-			}
-			if m.selection < count-1 {
-				m.selection++
-			}
-		case "k", "up":
-			if m.tab == 5 || (m.tab == 4 && m.questDetails) {
-				m.reportOffset = max(0, m.reportOffset-1)
-				break
-			}
-			if m.tab == 2 {
-				m.calendarMin = max(0, m.calendarMin-m.step())
-				m.calendarOverlap = 0
-				break
-			}
-			if m.selection > 0 {
-				m.selection--
-			}
-		case "h", "left":
-			m.day = m.day.AddDate(0, 0, m.dayStep(-1))
-			m.selection = 0
-		case "l", "right":
-			m.day = m.day.AddDate(0, 0, m.dayStep(1))
-			m.selection = 0
-		case "[", "]":
-			delta := 7
-			if key == "[" {
-				delta = -7
-			}
-			m.day = m.day.AddDate(0, 0, delta)
-			m.selection = 0
-		case "J", "K":
-			if m.tab == 2 {
-				delta := m.step()
-				if key == "K" {
-					delta = -delta
-				}
-				m.shiftBlock(delta, false)
-				break
-			}
-			m.reorder(key)
-		case "H", "L":
-			if m.tab == 2 {
-				delta := 24 * 60
-				if key == "H" {
-					delta = -delta
-				}
-				m.shiftBlock(delta, false)
-			}
-		case "+", "=", "-":
-			if m.tab == 2 {
-				delta := m.step()
-				if key == "-" {
-					delta = -delta
-				}
-				m.shiftBlock(delta, true)
-			}
-		case "o":
-			if m.tab == 2 {
-				m.calendarOverlap++
-			}
-		case "t":
-			m.day = time.Now()
-			m.calendarMin = (m.day.Hour()*60 + m.day.Minute()) / m.step() * m.step()
-			m.calendarOverlap, m.selection = 0, 0
-		case "i":
-			m.inbox = m.tab != 0 || !m.inbox
-			m.tab, m.selection = 0, 0
-		case "n":
-			if m.tab == 2 {
-				m.openPicker("block")
-				break
-			}
-			m.inputMode = "task"
-			if m.tab == 4 {
-				m.inputMode = "quest"
-			}
-			m.input = ""
-		case "e", "enter":
-			if m.tab == 2 {
-				m.beginCalendarForm("block", true)
-			} else {
-				m.beginEdit()
-			}
-		case "p":
-			if m.tab == 3 {
-				m.toggleFocusPause()
-				break
-			}
-			if m.tab == 2 {
-				break
-			}
-			m.beginMove(m.day)
-		case "N":
-			m.inputMode = "quest"
-			m.input = ""
-			m.tab = 4
-			m.selection = 0
-		case "/", "ctrl+k", ":":
-			m.refresh()
-			m.palette = &paletteState{commandsOnly: key == ":"}
-		case "esc":
-			if m.tab == 4 {
-				m.questDetails = false
-				m.reportOffset = 0
-			}
-			if m.tab == 3 {
-				m.tab, m.selection = 0, 0
-			}
-			if m.tab == 0 && m.inbox {
-				m.inbox, m.selection = false, 0
-			}
-			m.search = ""
-			m.message = ""
-		case "space":
-			if m.tab == 3 {
-				m.changeFocus(domain.FocusComplete)
-				break
-			}
-			if m.tab == 4 && m.selection < len(m.quests) {
-				action := "complete"
-				if m.quests[m.selection].Status == "completed" {
-					action = "reopen"
-				}
-				m.confirmQuest(action)
-			} else if t, ok := m.selected(); ok {
-				m.message = displayErr(m.db.SetDone(t.ID, !t.Done))
-				m.refresh()
-			}
-		case "v":
-			if m.tab == 4 && m.selection < len(m.quests) {
-				m.questDetails = !m.questDetails
-				m.reportOffset = 0
-			}
-		case "z":
-			if m.tab == 2 {
-				m.cycleZoom()
-			}
-			if m.tab == 4 && m.selection < len(m.quests) {
-				action := "archive"
-				if m.quests[m.selection].ArchivedAt != "" {
-					action = "restore"
-				}
-				m.confirmQuest(action)
-			}
-		case "g":
-			if m.tab == 5 && m.reviewErr == nil {
-				m.inputMode, m.input = "weekly goal", ""
-				m.message = "Enter whole minutes or a duration such as 20h"
-			}
-		case "f":
-			if m.hasFocus {
-				m.tab = 3
-			} else if task, ok := m.selected(); ok {
-				err := m.db.StartFocus(task.ID)
-				m.message = displayErr(err)
-				if err == nil {
-					m.tab = 3
-					m.refresh()
-				}
-			}
-		case "F":
-			if task, ok := m.selected(); ok && m.hasFocus && m.tab != 3 {
-				err := m.db.SwitchFocus(task.ID, m.active.ID)
-				m.message = displayErr(err)
-				if err == nil {
-					m.tab = 3
-				}
-				m.refresh()
-			}
-		case "s":
-			m.changeFocus(domain.FocusStop)
-		case "a":
-			if m.tab == 2 {
-				m.openPicker("actual")
-				break
-			}
-			if t, ok := m.selected(); ok {
-				m.inputMode, m.input, m.editTaskID = "log", "", t.ID
-				m.message = fmt.Sprintf("Minutes worked on %s, e.g. 45 or 1h30m", singleLine(t.Title))
-			}
-		case "m":
-			if m.tab == 2 {
-				m.beginCalendarForm("block", true)
-				if m.form != nil {
-					m.form.index = 1
-					m.form.cursor = len(m.form.fields[1].value)
-				}
-				break
-			}
-			m.beginMove(m.day.AddDate(0, 0, 1))
-		case "r":
-			if t, ok := m.selected(); ok && (m.tab == 0 || m.tab == 1) {
-				m.inputMode = "repeat"
-				m.input = ""
-				m.message = "daily / weekdays / weekly / monthly / off"
-				m.editTaskID = t.ID
-			}
-		case "x":
-			if m.tab == 2 {
-				if block, ok := m.selectedCalendarBlock(); ok && block.ID != 0 {
-					m.inputMode, m.input = "delete block", ""
-					m.message = fmt.Sprintf("Type %d to delete this planned block", block.ID)
-					m.editTaskID = block.ID
-				}
-				break
-			}
-			if t, ok := m.selected(); ok {
-				m.inputMode = "delete"
-				m.input = ""
-				m.message = fmt.Sprintf("Type %d to delete this task", t.ID)
-			}
-		case "?":
-			m.helpOpen, m.helpOffset = true, 0
-		}
-		if oldTab != m.tab || oldDay != m.day.Format(service.DayLayout) {
-			m.calendarOverlap = 0
-			m.reportOffset = 0
-			if oldTab != m.tab {
-				m.questDetails = false
-			}
-			m.refresh()
+		case m.inputMode != inputNone:
+			m.handleInput(key)
+		default:
+			return m.handleKey(msg)
 		}
 	}
 	return m, nil
 }
-func (m *model) submitInput() {
-	raw := strings.TrimSpace(m.input)
-	mode := m.inputMode
-	m.inputMode = ""
-	m.input = ""
-	var err error
-	switch mode {
-	case "task":
-		day := m.day.Format(service.DayLayout)
-		if m.tab == 0 && m.inbox {
-			day = ""
-		}
-		_, err = m.svc.QuickAdd(raw, day)
-	case "quest":
-		if raw != "" {
-			_, err = m.db.AddQuest(raw)
-		}
-	case "search":
-		m.search = raw
-	case "weekly goal":
-		err = m.svc.SetWeeklyGoal(raw)
-	case "quest status":
-		err = m.updateQuestStatus(raw)
-	case "repeat":
-		err = m.svc.SetRecurrence(m.editTaskID, raw)
-	case "delete block":
-		var id int64
-		id, err = strconv.ParseInt(raw, 10, 64)
-		if err == nil {
-			if id != m.editTaskID {
-				err = fmt.Errorf("confirmation does not match the selected block")
-			} else {
-				err = m.db.DeleteBlock(id)
-			}
-		}
-	case "log":
-		var minutes int64
-		minutes, err = service.ParseMinutes(raw)
-		if err == nil && minutes <= 0 {
-			err = fmt.Errorf("enter more than zero minutes")
-		}
-		if err == nil {
-			err = m.db.LogTime(m.editTaskID, int(minutes))
-		}
-	case "move":
-		var id int64
-		var day string
-		_, e := fmt.Sscanf(raw, "%d %s", &id, &day)
-		if e != nil {
-			err = e
-		} else {
-			err = m.svc.MoveTask(id, day)
-		}
-	case "delete":
-		var id int64
-		_, e := fmt.Sscanf(raw, "%d", &id)
-		if e != nil {
-			err = e
-		} else if task, ok := m.selected(); ok && task.ID == id {
-			err = m.db.DeleteTask(id)
-		} else {
-			err = fmt.Errorf("confirmation does not match the selected task")
-		}
-	}
-	if err != nil {
-		m.message = err.Error()
-		m.inputMode, m.input = mode, raw
-	} else {
-		m.message = "Saved"
-	}
-	m.refresh()
+
+// inboxMode reports whether the task list shows unscheduled tasks.
+func (m model) inboxMode() bool {
+	return m.tab == tabHome && m.inbox || m.tab == tabPlan && m.planInbox
 }
+
 func (m model) selected() (domain.Task, bool) {
 	switch m.tab {
-	case 4, 5:
+	case tabQuests, tabReview:
 		return domain.Task{}, false
-	case 2:
+	case tabCalendar:
 		if block, ok := m.selectedCalendarBlock(); ok {
 			for _, task := range m.tasks {
 				if task.ID == block.TaskID {
@@ -569,7 +233,7 @@ func (m model) selected() (domain.Task, bool) {
 			}
 		}
 		return domain.Task{}, false
-	case 3:
+	case tabFocus:
 		for _, task := range m.tasks {
 			if m.hasFocus && task.ID == m.active.TaskID {
 				return task, true
@@ -592,17 +256,17 @@ func displayErr(err error) string {
 func (m model) View() tea.View {
 	var body string
 	switch m.tab {
-	case 0:
+	case tabHome:
 		body = m.home()
-	case 1:
+	case tabPlan:
 		body = m.plan()
-	case 2:
+	case tabCalendar:
 		body = m.calendar()
-	case 3:
+	case tabFocus:
 		body = m.focus()
-	case 4:
+	case tabQuests:
 		body = m.questView()
-	case 5:
+	case tabReview:
 		body = m.review()
 	}
 	nav := m.navBar()
@@ -610,8 +274,11 @@ func (m model) View() tea.View {
 	if m.message != "" {
 		footer = "  " + accent(m.message) + "\n" + footer
 	}
-	if m.inputMode != "" {
-		footer = accent("  "+strings.ToUpper(m.inputMode)+" › ") + text(m.input+"█") + dim("   Enter save · Esc cancel") + "\n" + footer
+	if m.confirm != nil {
+		footer = "  " + warn("? ") + text(m.confirm.prompt) + "  " + cyan("y") + dim(" yes · any other key cancels") + "\n" + footer
+	}
+	if m.inputMode != inputNone {
+		footer = accent("  "+inputLabels[m.inputMode]+" › ") + text(m.input+"█") + dim("   Enter save · Esc cancel") + "\n" + footer
 	}
 	switch {
 	case m.picker != nil:
@@ -669,7 +336,7 @@ func (m model) tabBar(compact bool) string {
 
 // focusBadge shows the running timer in every view.
 func (m model) focusBadge() string {
-	if !m.hasFocus || m.tab == 3 {
+	if !m.hasFocus || m.tab == tabFocus {
 		return ""
 	}
 	elapsed := m.active.Elapsed(m.now)
@@ -683,31 +350,6 @@ func (m model) focusBadge() string {
 		blink = "○"
 	}
 	return accent(blink+" "+clock) + " " + text(title)
-}
-
-func (m model) footerKeys() string {
-	var keys [][2]string
-	switch m.tab {
-	case 0:
-		keys = [][2]string{{"n", "new"}, {"e", "edit"}, {"Space", "done"}, {"f", "focus"}, {"m", "move"}, {"i", "inbox"}, {"/", "search"}, {"?", "help"}, {"q", "quit"}}
-	case 1:
-		keys = [][2]string{{"h/l", "day"}, {"[/]", "week"}, {"n", "add"}, {"J/K", "reorder"}, {"m", "move"}, {"r", "repeat"}, {"i", "inbox"}, {"?", "help"}}
-	case 2:
-		keys = [][2]string{{"n", "plan"}, {"J/K", "move"}, {"+/-", "length"}, {"H/L", "day"}, {"z", "zoom"}, {"e", "edit"}, {"a", "log"}, {"x", "delete"}, {"o", "next overlap"}, {"t", "now"}, {"?", "help"}}
-	case 3:
-		keys = [][2]string{{"p", "pause/resume"}, {"s", "stop"}, {"Space", "complete"}, {"Esc", "home"}, {"q", "quit"}}
-	case 4:
-		keys = [][2]string{{"j/k", "select"}, {"v", "details"}, {"n", "new"}, {"e", "edit"}, {"Space", "complete"}, {"z", "archive"}, {"?", "help"}}
-		if m.questDetails {
-			keys = [][2]string{{"j/k", "scroll"}, {"v/Esc", "back"}, {"e", "edit"}}
-		}
-	case 5:
-		keys = [][2]string{{"h/l", "week"}, {"j/k", "scroll"}, {"g", "goal"}, {"t", "this week"}, {"?", "help"}}
-	}
-	if m.form != nil {
-		keys = [][2]string{{"Tab", "next field"}, {"Ctrl+U", "clear"}, {"Enter", "save"}, {"Esc", "cancel"}}
-	}
-	return m.keyHints(keys)
 }
 
 // keyHints fits as many hints as the width allows and points to help for the rest.

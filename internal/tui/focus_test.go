@@ -33,7 +33,7 @@ func TestFocusKeyboardPauseAndComplete(t *testing.T) {
 	}
 	press('f', "f")
 	press('p', "p")
-	if m.tab != 3 || !m.hasFocus || !m.active.Paused() || !strings.Contains(m.View().Content, "Paused") {
+	if m.tab != tabFocus || !m.hasFocus || !m.active.Paused() || !strings.Contains(m.View().Content, "Paused") {
 		t.Fatalf("focus did not pause: %s", m.message)
 	}
 	press(tea.KeySpace, " ")

@@ -67,7 +67,7 @@ func TestViewsFitTerminalAndPinFooter(t *testing.T) {
 
 func TestPlanColumnsTruncateInsteadOfWrapping(t *testing.T) {
 	m := layoutModel(t, 120, 35)
-	m.tab = 1
+	m.tab = tabPlan
 	m.refresh()
 	view := ansi.Strip(m.plan())
 	if !strings.Contains(view, "MON 30") || !strings.Contains(view, "SUN 06") {
@@ -120,7 +120,7 @@ func TestStatusMessageExpires(t *testing.T) {
 	if m.message != "" {
 		t.Fatal("message should clear after its TTL")
 	}
-	m.message, m.inputMode = "Type 1 to delete", "delete"
+	m.message, m.inputMode = "Minutes worked on A", inputLog
 	m.expireMessage()
 	m.now = m.now.Add(time.Minute)
 	m.expireMessage()
@@ -138,7 +138,7 @@ func TestFocusBadgeAppearsOutsideFocusView(t *testing.T) {
 	if nav := ansi.Strip(m.navBar()); !strings.Contains(nav, "A rather long") || !strings.Contains(nav, "● ") {
 		t.Fatalf("missing focus badge: %q", nav)
 	}
-	m.tab = 3
+	m.tab = tabFocus
 	if strings.Contains(ansi.Strip(m.navBar()), "A rather long") {
 		t.Fatal("focus view should not repeat the badge")
 	}
@@ -252,7 +252,7 @@ func TestMoverPicksDayWithKeys(t *testing.T) {
 func TestLogMinutesForSelectedTask(t *testing.T) {
 	m := layoutModel(t, 120, 35)
 	m = press(t, m, "a", "1", "h", "3", "0", "m", "enter")
-	if m.inputMode != "" {
+	if m.inputMode != inputNone {
 		t.Fatalf("log prompt still open: %q", m.message)
 	}
 	seconds, _, err := m.svc.CurrentWork(time.Now())

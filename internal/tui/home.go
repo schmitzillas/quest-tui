@@ -28,7 +28,10 @@ func (m model) bodyHeight() int {
 	if m.message != "" {
 		foot++
 	}
-	if m.inputMode != "" {
+	if m.inputMode != inputNone {
+		foot++
+	}
+	if m.confirm != nil {
 		foot++
 	}
 	if m.mover != nil {

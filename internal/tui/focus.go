@@ -46,7 +46,7 @@ func (m *model) expireMessage() {
 		m.shownMessage, m.messageSince = m.message, m.now
 		return
 	}
-	if m.message != "" && m.inputMode == "" && m.form == nil && m.now.Sub(m.messageSince) >= messageTTL {
+	if m.message != "" && m.inputMode == inputNone && m.confirm == nil && m.form == nil && m.now.Sub(m.messageSince) >= messageTTL {
 		m.message, m.shownMessage = "", ""
 	}
 }

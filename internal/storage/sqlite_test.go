@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/schmitzillas/quest-tui/internal/domain"
 )
@@ -92,5 +93,42 @@ func TestTaskAndFocusSurviveReopening(t *testing.T) {
 	}
 	if _, err := reopened.StopFocus(); err != sql.ErrNoRows {
 		t.Fatalf("second stop = %v, want %v", err, sql.ErrNoRows)
+	}
+}
+
+func TestDeleteTaskRestorableKeepsIDAndBlocks(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "restore.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	id, err := db.AddTask(domain.Task{Title: "Keep me", Day: "2026-12-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	if _, err := db.SaveBlock(domain.TimeBlock{TaskID: id, Start: start, End: start.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetRecurrence(id, domain.Weekly); err != nil {
+		t.Fatal(err)
+	}
+	restore, err := db.DeleteTaskRestorable(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Task(id); err == nil {
+		t.Fatal("task should be gone")
+	}
+	if err := restore(); err != nil {
+		t.Fatal(err)
+	}
+	task, err := db.Task(id)
+	if err != nil || task.Title != "Keep me" || !task.Recurring {
+		t.Fatalf("restored task %+v err %v", task, err)
+	}
+	items, err := db.CalendarItems(start.Add(-time.Hour), start.Add(2*time.Hour))
+	if err != nil || len(items) != 1 || items[0].TaskID != id {
+		t.Fatalf("block not restored: %+v %v", items, err)
 	}
 }

@@ -28,7 +28,7 @@ type editForm struct {
 
 func (m *model) beginEdit() {
 	switch {
-	case m.tab == 4 && m.selection < len(m.quests):
+	case m.tab == tabQuests && m.selection < len(m.quests):
 		q := m.quests[m.selection]
 		m.form = &editForm{quest: q, fields: []editField{
 			{"Name", q.Name}, {"Description", q.Description}, {"Color", q.Color},
@@ -86,7 +86,7 @@ func (m *model) updateForm(msg tea.KeyPressMsg) {
 			m.message = err.Error()
 		} else {
 			m.form = nil
-			m.message = "Saved"
+			m.message = "Saved · u undo"
 			m.refresh()
 		}
 	case "tab", "down":
@@ -119,11 +119,20 @@ func (m *model) updateForm(msg tea.KeyPressMsg) {
 	}
 }
 
-func (m model) saveForm() error {
+func (m *model) saveForm() error {
 	f := m.form
 	switch f.kind {
 	case "block":
-		_, err := m.svc.SaveBlock(f.blockID, f.fields[0].value, f.fields[1].value, f.fields[2].value, m.day.Location())
+		var before domain.TimeBlock
+		for _, item := range m.calendarItems {
+			if f.blockID != 0 && item.ID == f.blockID && !item.Actual {
+				before = item.TimeBlock
+			}
+		}
+		id, err := m.svc.SaveBlock(f.blockID, f.fields[0].value, f.fields[1].value, f.fields[2].value, m.day.Location())
+		if err == nil {
+			m.undoBlock("edit block", before, id)
+		}
 		return err
 	case "actual":
 		id, err := strconv.ParseInt(strings.TrimSpace(f.fields[0].value), 10, 64)
@@ -147,7 +156,12 @@ func (m model) saveForm() error {
 			return fmt.Errorf("quest budget is too large")
 		}
 		q.BudgetMin = int(minutes)
-		return m.db.UpdateQuest(q)
+		if err := m.db.UpdateQuest(q); err != nil {
+			return err
+		}
+		before := f.quest
+		m.pushUndo("edit "+singleLine(before.Name), func() error { return m.db.UpdateQuest(before) })
+		return nil
 	}
 	t := f.task
 	t.Title, t.Notes, t.StartAt = f.fields[0].value, f.fields[1].value, strings.TrimSpace(f.fields[3].value)
@@ -167,7 +181,12 @@ func (m model) saveForm() error {
 	if err != nil {
 		return err
 	}
-	return m.db.UpdateTask(t)
+	if err := m.db.UpdateTask(t); err != nil {
+		return err
+	}
+	before := f.task
+	m.pushUndo("edit "+singleLine(before.Title), func() error { return m.db.UpdateTask(before) })
+	return nil
 }
 
 func (f editForm) view() string {

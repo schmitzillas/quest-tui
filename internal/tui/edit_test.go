@@ -40,7 +40,8 @@ func TestInboxEditingAndSchedulingFromKeyboard(t *testing.T) {
 		t.Fatal("typing q did not edit the title")
 	}
 	press(tea.KeyEnter, "")
-	press('p', "p")
+	press('m', "m")
+	press('t', "t")
 	press(tea.KeyEnter, "")
 
 	task, err := db.Task(id)
@@ -64,7 +65,7 @@ func TestCalendarBlockCreationFromKeyboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := model{db: db, svc: svc, day: day, now: day, tab: 2, calendarMin: 540}
+	m := model{db: db, svc: svc, day: day, now: day, tab: tabCalendar, calendarMin: 540}
 	if err := m.load(); err != nil {
 		t.Fatal(err)
 	}

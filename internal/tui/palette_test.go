@@ -45,7 +45,7 @@ func TestPaletteFindsTaskAndRunsViewCommand(t *testing.T) {
 	send(tea.KeyPressMsg{Code: ':', Text: ":"})
 	send(tea.PasteMsg{Content: "review"})
 	send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.tab != 5 || m.palette != nil {
+	if m.tab != tabReview || m.palette != nil {
 		t.Fatal("palette did not open Review")
 	}
 	content := m.View().Content
