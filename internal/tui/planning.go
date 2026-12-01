@@ -3,11 +3,8 @@ package tui
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/schmitzillas/quest-tui/internal/domain"
 	"github.com/schmitzillas/quest-tui/internal/service"
 )
@@ -46,59 +43,6 @@ func (m model) weekHeading(title string) string {
 	start := domain.WeekStart(m.day)
 	year, week := start.ISOWeek()
 	return accent(title) + "  " + dim(fmt.Sprintf("%d-W%02d · %s – %s", year, week, start.Format("02 Jan"), start.AddDate(0, 0, 6).Format("02 Jan")))
-}
-
-func (m model) dayHeading(day time.Time) string {
-	label := day.Format("Mon 02")
-	if day.Format(service.DayLayout) == m.now.Format(service.DayLayout) {
-		label += " •"
-	}
-	if day.Format(service.DayLayout) == m.day.Format(service.DayLayout) {
-		return accent(label)
-	}
-	return section(label)
-}
-
-func (m model) plan() string {
-	first, count, width := m.weekColumns(m.width, 17)
-	columns := make([]string, 0, count)
-	limit := max(1, m.height-13)
-	for i := 0; i < count; i++ {
-		day := first.AddDate(0, 0, i)
-		date := day.Format(service.DayLayout)
-		selected := date == m.day.Format(service.DayLayout)
-		column := []string{m.dayHeading(day), ""}
-		var tasks []domain.Task
-		for _, task := range m.tasks {
-			if task.Day == date && strings.Contains(strings.ToLower(task.Title), strings.ToLower(m.search)) {
-				tasks = append(tasks, task)
-			}
-		}
-		start, end := 0, min(len(tasks), limit)
-		if selected {
-			start, end = m.visibleRange(len(tasks), limit)
-		}
-		for index := start; index < end; index++ {
-			task := tasks[index]
-			marker := "○ "
-			switch {
-			case task.Done:
-				marker = "✓ "
-			case task.Recurring:
-				marker = "↻ "
-			}
-			line := ansi.Truncate(marker+singleLine(task.Title), max(2, width-6), "…")
-			if selected && index == m.selection {
-				line = accent(line)
-			}
-			column = append(column, line)
-		}
-		if len(tasks) > limit {
-			column = append(column, dim(fmt.Sprintf("%d–%d/%d", start+1, end, len(tasks))))
-		}
-		columns = append(columns, box(strings.Join(column, "\n"), max(1, width-6)))
-	}
-	return m.weekHeading("PLAN") + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top, columns...)
 }
 
 func (m *model) loadCalendar() {
@@ -161,6 +105,10 @@ func (m model) itemsInSlot(day time.Time, slot int) ([]domain.CalendarItem, bool
 			}
 			matches = true
 			for _, previous := range items {
+				if item.Actual || previous.Actual {
+					// Work booked during a planned block is expected, not a conflict.
+					continue
+				}
 				from := latestTime(item.Start, previous.Start, interval[0])
 				if from.Before(item.End) && from.Before(previous.End) && from.Before(interval[1]) {
 					overlap = true
@@ -224,60 +172,4 @@ func (m *model) beginCalendarForm(kind string, edit bool) {
 		{"Task ID", taskID}, {"Start", start}, {"End", end},
 	}, cursor: len(taskID)}
 	m.message = ""
-}
-
-func (m model) calendar() string {
-	if m.calendarErr != nil {
-		return m.calendarErr.Error()
-	}
-	first, count, width := m.weekColumns(m.width-8, 15)
-	out := m.weekHeading("CALENDAR") + "\n" + dim("◇ planned   ◆ actual   ! overlap   ━ now") + "\n        "
-	for i := 0; i < count; i++ {
-		out += lipgloss.NewStyle().Width(width).Render(m.dayHeading(first.AddDate(0, 0, i)))
-	}
-	out += "\n"
-	rows := min(48, max(1, m.height-13))
-	start := max(0, min(48-rows, m.calendarSlot-rows/2))
-	selected, hasSelected := m.selectedCalendarBlock()
-	date := m.day.Format(service.DayLayout)
-	for slot := start; slot < start+rows; slot++ {
-		label := slotLabel(slot) + " │ "
-		if slot == m.calendarSlot {
-			label = accent(label)
-		}
-		out += label
-		for i := 0; i < count; i++ {
-			day := first.AddDate(0, 0, i)
-			key := day.Format(service.DayLayout)
-			items, overlap := m.itemsInSlot(day, slot)
-			var parts []string
-			cursor := key == date && slot == m.calendarSlot
-			if key == m.now.Format(service.DayLayout) && slot == m.now.Hour()*2+m.now.Minute()/30 {
-				parts = append(parts, "━")
-			}
-			if overlap {
-				parts = append(parts, "!")
-			}
-			for _, item := range items {
-				mark := "◇"
-				if item.Actual {
-					mark = "◆"
-				}
-				parts = append(parts, mark+singleLine(item.Title))
-			}
-			cell := ansi.Truncate(strings.Join(parts, " "), max(2, width-1), "…")
-			if cursor {
-				cell = accent("›" + ansi.Truncate(cell, max(1, width-2), "…"))
-			}
-			out += lipgloss.NewStyle().Width(width).Render(cell)
-		}
-		out += "\n"
-	}
-	if hasSelected {
-		out += dim(fmt.Sprintf("  ◇ %s · task #%d · %s–%s", singleLine(selected.Title), selected.TaskID,
-			selected.Start.In(m.day.Location()).Format("15:04"), selected.End.In(m.day.Location()).Format("15:04")))
-	} else {
-		out += dim("  " + date + " " + slotLabel(m.calendarSlot))
-	}
-	return out
 }

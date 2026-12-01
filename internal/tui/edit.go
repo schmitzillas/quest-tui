@@ -191,5 +191,5 @@ func (f editForm) view() string {
 			lines = append(lines, "  "+dim(field.label)+"  "+value)
 		}
 	}
-	return strings.Join(append(lines, "", dim("Tab next field · Ctrl+U clear · Enter save · Esc cancel")), "\n")
+	return strings.Join(lines, "\n")
 }

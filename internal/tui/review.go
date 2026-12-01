@@ -64,7 +64,7 @@ func (m model) questView() string {
 		if i == m.selection {
 			cursor = accent("› ")
 		}
-		head := lipgloss.NewStyle().Foreground(lipgloss.Color(q.Color)).Render(status)
+		head := lipgloss.NewStyle().Foreground(questColor(q.ID, q.Color)).Render(status)
 		summary := fmt.Sprintf("  #%d · %s week · %s total", q.ID, domain.HumanDuration(q.WeekSeconds), domain.HumanDuration(q.TotalSeconds))
 		lines = append(lines, ansi.Truncate(cursor+head+" "+text(singleLine(q.Name))+dim(summary), max(1, m.width), "…"))
 	}
@@ -161,7 +161,7 @@ func workBar(t domain.WorkTotals, peak int64, width int) string {
 		filled = min(width, max(1, int(float64(t.Actual())/float64(peak)*float64(width))))
 		quest = min(filled, int(float64(t.QuestSeconds)/float64(t.Actual())*float64(filled)+0.5))
 	}
-	return accent(strings.Repeat("█", quest)) + dim(strings.Repeat("░", filled-quest)) + strings.Repeat(" ", width-filled)
+	return accent(strings.Repeat("█", quest)) + lipgloss.NewStyle().Foreground(teal).Render(strings.Repeat("░", filled-quest)) + strings.Repeat(" ", width-filled)
 }
 
 func taskTimeLine(task domain.TaskTime) string {

@@ -42,6 +42,8 @@ go build -o quest ./cmd/quest
 
 `1`–`6` views, `j/k` selection, `h/l` previous/next day, `i` inbox, `n` quick add (new quest in Quests), `e` or `Enter` edit, `Space` complete/reopen task or complete quest, `p` plan, `m` move, `f` start focus, `s` stop focus, `a` log minutes, `x` delete with confirmation, `/` or `Ctrl+K` global search, `:` command palette, `?` help, `q` quit.
 
+A running focus timer is shown in the top bar of every view. Status messages disappear after a few seconds. The timeline and calendar open on working hours (07:00–20:00). Long blocks are labelled once and continue as a bar. Work booked during a planned block does not count as a conflict, only overlapping planned blocks do. Quests that keep the default color get distinct colors from the neon theme (orange, teal, amber and more). Set your own with `quest quest edit 1 --color "#4FA3FF"`.
+
 The edit form supports Tab and Shift+Tab, arrow keys, Home/End, Ctrl+U, paste, Enter to save and Esc to cancel. Task fields include title, notes, date, start time, estimated minutes and quest. Clear the date to send a task back to the inbox.
 
 Quick Add reads metadata at the end of the title. It accepts dates such as `today`, `heute`, `tomorrow`, `morgen`, `übermorgen` and `YYYY-MM-DD`, plus a start time, an estimate such as `45m` and a quest ID or one-word quest name such as `#1` or `#CS`. Add `--` after the title to keep trailing words literal, for example `Notes about tomorrow --`. Use a numeric ID for multi-word quest names in Quick Add. The edit form and CLI editing accept complete quest names.

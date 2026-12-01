@@ -18,6 +18,37 @@ func (m *model) refreshFocus() {
 		return
 	}
 	m.active, m.hasFocus = session, err == nil
+	m.loadFocusTitle()
+}
+
+// loadFocusTitle resolves the focused task's title, which may lie outside the loaded days.
+func (m *model) loadFocusTitle() {
+	if !m.hasFocus {
+		m.focusTitle = ""
+		return
+	}
+	for _, task := range m.tasks {
+		if task.ID == m.active.TaskID {
+			m.focusTitle = task.Title
+			return
+		}
+	}
+	if task, err := m.db.Task(m.active.TaskID); err == nil {
+		m.focusTitle = task.Title
+		return
+	}
+	m.focusTitle = fmt.Sprintf("Task #%d", m.active.TaskID)
+}
+
+// expireMessage clears status messages a few seconds after they appear.
+func (m *model) expireMessage() {
+	if m.message != m.shownMessage {
+		m.shownMessage, m.messageSince = m.message, m.now
+		return
+	}
+	if m.message != "" && m.inputMode == "" && m.form == nil && m.now.Sub(m.messageSince) >= messageTTL {
+		m.message, m.shownMessage = "", ""
+	}
 }
 
 func (m *model) toggleFocusPause() {
@@ -57,7 +88,7 @@ func (m model) focus() string {
 	if task, ok := m.selected(); ok {
 		name = singleLine(task.Title)
 		if task.QuestName != "" {
-			quest = "\n" + dim("● "+singleLine(task.QuestName))
+			quest = "\n" + lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render("● "+singleLine(task.QuestName))
 		}
 	}
 	elapsed := m.active.Elapsed(m.now)
@@ -69,7 +100,12 @@ func (m model) focus() string {
 	if m.width >= 40 && m.height >= 17 {
 		timer = largeTimer(timer)
 	}
-	body := accent(name) + quest + "\n\n" + accent(timer) + "\n\n" + dim(state)
+	if m.active.Paused() {
+		timer = dim(timer)
+	} else {
+		timer = accent(timer)
+	}
+	body := cyan(name) + quest + "\n\n" + timer + "\n\n" + dim(state)
 	return lipgloss.PlaceHorizontal(max(1, m.width), lipgloss.Center, box(body, min(58, m.width-8)))
 }
 

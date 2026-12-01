@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,21 +11,12 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/schmitzillas/quest-tui/internal/domain"
 	"github.com/schmitzillas/quest-tui/internal/service"
 	"github.com/schmitzillas/quest-tui/internal/storage"
 )
 
-var (
-	gold   = lipgloss.Color("#F0B85A")
-	pale   = lipgloss.Color("#F3F3F5")
-	muted  = lipgloss.Color("#888891")
-	red    = lipgloss.Color("#E36E79")
-	panel  = lipgloss.Color("#17171B")
-	border = lipgloss.Color("#35353D")
-)
 var tabs = []string{"HOME", "PLAN", "CALENDAR", "FOCUS", "QUESTS", "REVIEW"}
 
 type model struct {
@@ -64,7 +54,13 @@ type model struct {
 	calendarErr     error
 	calendarSlot    int
 	calendarOverlap int
+	focusTitle      string
+	shownMessage    string
+	messageSince    time.Time
 }
+
+// messageTTL is how long a status message stays visible without user input pending.
+const messageTTL = 4 * time.Second
 
 type tickMsg time.Time
 
@@ -121,6 +117,7 @@ func (m *model) load() error {
 	}
 	m.tasks, m.quests = tasks, quests
 	m.active, m.hasFocus = active, hasFocus
+	m.loadFocusTitle()
 	count := len(m.visibleTasks())
 	if m.tab == 4 {
 		count = len(m.quests)
@@ -165,9 +162,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	case tickMsg:
 		m.now = time.Time(msg)
-		if m.tab == 3 {
+		if m.tab == 3 || (m.hasFocus && m.now.Second()%5 == 0) {
 			m.refreshFocus()
 		}
+		m.expireMessage()
 		return m, tick()
 	case tea.PasteMsg:
 		if m.palette != nil {
@@ -558,15 +556,6 @@ func displayErr(err error) string {
 	}
 	return err.Error()
 }
-func text(s string) string   { return lipgloss.NewStyle().Foreground(pale).Render(s) }
-func dim(s string) string    { return lipgloss.NewStyle().Foreground(muted).Render(s) }
-func accent(s string) string { return lipgloss.NewStyle().Foreground(gold).Bold(true).Render(s) }
-func section(s string) string {
-	return lipgloss.NewStyle().Foreground(muted).Bold(true).Render(strings.ToUpper(s))
-}
-func box(content string, w int) string {
-	return lipgloss.NewStyle().Width(max(1, w)).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(border).Background(panel).Render(content)
-}
 func (m model) View() tea.View {
 	var body string
 	switch m.tab {
@@ -583,53 +572,19 @@ func (m model) View() tea.View {
 	case 5:
 		body = m.review()
 	}
-	nav := accent("◉ QUEST") + "  "
-	for i, t := range tabs {
-		if m.width < 55 {
-			t = strconv.Itoa(i + 1)
-			if i == m.tab && m.width >= 30 {
-				t += " " + tabs[i]
-			}
-		}
-		if i == m.tab {
-			nav += accent("["+t+"]") + "  "
-		} else {
-			nav += dim(t) + "  "
-		}
-	}
-	if m.tab == 3 {
-		nav = accent("◉ FOCUS")
-	}
-	footer := dim("  / search · ? help · n new · e edit · i inbox · p plan · j/k select · q quit")
-	if m.tab == 1 {
-		footer = dim("  h/l day · [/] week · J/K reorder · n add · m move · r repeat · i inbox")
-	}
-	if m.tab == 2 {
-		footer = dim("  h/l day · [/] week · j/k time · n block · e edit · o overlap · a log · x delete")
-	}
-	if m.tab == 3 {
-		footer = dim("  p pause/resume · s stop · Space complete · Esc home · q quit")
-	}
-	if m.tab == 4 {
-		footer = dim("  j/k select · v details · n new · e edit · Space complete/reopen · z archive/restore")
-		if m.questDetails {
-			footer = dim("  j/k scroll · v/Esc back · e edit")
-		}
-	}
-	if m.tab == 5 {
-		footer = dim("  h/l week · j/k scroll · g set goal · t current week")
-	}
+	nav := m.navBar()
+	footer := m.footerKeys()
 	if m.message != "" {
-		footer += "\n  " + accent(m.message)
+		footer = "  " + accent(m.message) + "\n" + footer
 	}
 	if m.inputMode != "" {
-		footer += "\n" + accent("  "+strings.ToUpper(m.inputMode)+" > ") + text(m.input+"█") + dim("   [Enter save / Esc cancel]")
+		footer = accent("  "+strings.ToUpper(m.inputMode)+" › ") + text(m.input+"█") + dim("   Enter save · Esc cancel") + "\n" + footer
 	}
 	switch {
 	case m.palette != nil:
-		body, footer = m.paletteView(), dim("  ↑/↓ select · Enter open · Esc close")
+		body, footer = m.paletteView(), m.keyHints([][2]string{{"↑/↓", "select"}, {"Enter", "open"}, {"Esc", "close"}})
 	case m.helpOpen:
-		body, footer = m.helpView(), dim("  j/k scroll · Esc close")
+		body, footer = m.helpView(), m.keyHints([][2]string{{"j/k", "scroll"}, {"Esc", "close"}})
 	case m.form != nil:
 		body = m.form.view()
 	}
@@ -638,10 +593,107 @@ func (m model) View() tea.View {
 	v.AltScreen = true
 	return v
 }
+func (m model) navBar() string {
+	badge := m.focusBadge()
+	nav := m.tabBar(false)
+	if badge != "" && ansi.StringWidth(nav)+ansi.StringWidth(badge)+2 > m.width {
+		nav = m.tabBar(true)
+	}
+	if badge == "" {
+		return nav
+	}
+	gap := m.width - ansi.StringWidth(nav) - ansi.StringWidth(badge)
+	if gap < 2 {
+		// Narrow terminals: the timer matters more than tab names.
+		return ansi.Truncate(nav, max(0, m.width-ansi.StringWidth(badge)-2), "…") + "  " + badge
+	}
+	return nav + strings.Repeat(" ", gap) + badge
+}
+
+// tabBar lists the views; compact mode shows only numbers for inactive tabs.
+func (m model) tabBar(compact bool) string {
+	nav := cyan("◉ QUEST") + "  "
+	for i, t := range tabs {
+		label := strconv.Itoa(i+1) + " " + t
+		if m.width < 70 || compact && i != m.tab {
+			label = strconv.Itoa(i + 1)
+			if i == m.tab && m.width >= 30 {
+				label += " " + tabs[i]
+			}
+		}
+		if i == m.tab {
+			nav += activeTab(label) + " "
+		} else {
+			nav += dim(" "+label+" ") + " "
+		}
+	}
+	return nav
+}
+
+// focusBadge shows the running timer in every view.
+func (m model) focusBadge() string {
+	if !m.hasFocus || m.tab == 3 {
+		return ""
+	}
+	elapsed := m.active.Elapsed(m.now)
+	clock := fmt.Sprintf("%02d:%02d:%02d", int64(elapsed/time.Hour), int64(elapsed/time.Minute)%60, int64(elapsed/time.Second)%60)
+	title := ansi.Truncate(singleLine(m.focusTitle), max(8, min(28, m.width/5)), "…")
+	if m.active.Paused() {
+		return dim("Ⅱ "+clock) + " " + dim(title)
+	}
+	blink := "●"
+	if m.now.Second()%2 == 1 {
+		blink = "○"
+	}
+	return accent(blink+" "+clock) + " " + text(title)
+}
+
+func (m model) footerKeys() string {
+	var keys [][2]string
+	switch m.tab {
+	case 0:
+		keys = [][2]string{{"n", "new"}, {"e", "edit"}, {"Space", "done"}, {"f", "focus"}, {"m", "move"}, {"i", "inbox"}, {"/", "search"}, {"?", "help"}, {"q", "quit"}}
+	case 1:
+		keys = [][2]string{{"h/l", "day"}, {"[/]", "week"}, {"n", "add"}, {"J/K", "reorder"}, {"m", "move"}, {"r", "repeat"}, {"i", "inbox"}, {"?", "help"}}
+	case 2:
+		keys = [][2]string{{"h/l", "day"}, {"j/k", "time"}, {"n", "block"}, {"e", "edit"}, {"o", "next overlap"}, {"a", "log"}, {"x", "delete"}, {"[/]", "week"}, {"t", "now"}, {"?", "help"}}
+	case 3:
+		keys = [][2]string{{"p", "pause/resume"}, {"s", "stop"}, {"Space", "complete"}, {"Esc", "home"}, {"q", "quit"}}
+	case 4:
+		keys = [][2]string{{"j/k", "select"}, {"v", "details"}, {"n", "new"}, {"e", "edit"}, {"Space", "complete"}, {"z", "archive"}, {"?", "help"}}
+		if m.questDetails {
+			keys = [][2]string{{"j/k", "scroll"}, {"v/Esc", "back"}, {"e", "edit"}}
+		}
+	case 5:
+		keys = [][2]string{{"h/l", "week"}, {"j/k", "scroll"}, {"g", "goal"}, {"t", "this week"}, {"?", "help"}}
+	}
+	if m.form != nil {
+		keys = [][2]string{{"Tab", "next field"}, {"Ctrl+U", "clear"}, {"Enter", "save"}, {"Esc", "cancel"}}
+	}
+	return m.keyHints(keys)
+}
+
+// keyHints fits as many hints as the width allows and points to help for the rest.
+func (m model) keyHints(keys [][2]string) string {
+	out := " "
+	for i, k := range keys {
+		hint := " " + cyan(k[0]) + " " + dim(k[1])
+		rest := ""
+		if i < len(keys)-1 {
+			rest = "  " + cyan("?") + " " + dim("more")
+		}
+		if ansi.StringWidth(out+hint+rest) > m.width {
+			return out + "  " + cyan("?") + " " + dim("more")
+		}
+		out += hint + " "
+	}
+	return out
+}
+
 func (m model) fitView(nav, body, footer string) string {
 	width := max(1, m.width)
 	height := max(3, m.height)
-	head := []string{nav, dim(strings.Repeat("─", min(width, 140)))}
+	head := []string{nav, rule(width)}
 	if height >= 12 {
 		head = append(head, "")
 	}
@@ -657,125 +709,19 @@ func (m model) fitView(nav, body, footer string) string {
 		start := max(0, min(index-available+2, len(lines)-available))
 		lines = lines[start:]
 	}
-	lines = append(append(head, lines[:min(available, len(lines))]...), tail...)
+	lines = lines[:min(available, len(lines))]
+	// Pin the status bar to the bottom edge.
+	for len(lines) < available {
+		lines = append(lines, "")
+	}
+	lines = append(append(head, lines...), tail...)
 	for i, line := range lines {
 		lines[i] = ansi.Truncate(line, width, "…")
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (m model) home() string {
-	if m.inbox {
-		lines := []string{accent("INBOX"), ""}
-		tasks := m.visibleTasks()
-		first, last := m.visibleRange(len(tasks), max(1, m.height-10))
-		for i := first; i < last; i++ {
-			lines = append(lines, m.taskLine(tasks[i], i))
-		}
-		if len(lines) == 2 {
-			lines = append(lines, dim("No unscheduled tasks. Press n to add one."))
-		}
-		return strings.Join(lines, "\n")
-	}
-	title := accent(m.day.Format("Monday, January 02")) + "\n" +
-		dim(fmt.Sprintf("Today %s · Week %s / %s (%d%%)", domain.HumanDuration(m.todaySeconds),
-			domain.HumanDuration(m.weekQuestTime), domain.HumanDuration(m.weekGoalSeconds), domain.Percent(m.weekQuestTime, m.weekGoalSeconds)))
-	left := section("QUEST WORK") + "\n"
-	right := section("TIMELINE") + "\n"
-	if m.calendarErr != nil {
-		right += dim(m.calendarErr.Error()) + "\n"
-	}
-	tasks := m.visibleTasks()
-	q := []string{}
-	other := []string{}
-	limit := max(1, m.height-18)
-	if m.width < 95 {
-		limit = max(1, m.height/2-6)
-	}
-	first, last := m.visibleRange(len(tasks), limit)
-	for i := first; i < last; i++ {
-		t := tasks[i]
-		line := m.taskLine(t, i)
-		if t.QuestID != nil {
-			q = append(q, line)
-		} else {
-			other = append(other, line)
-		}
-	}
-	if first > 0 || last < len(tasks) {
-		left += dim(fmt.Sprintf("  Tasks %d–%d of %d", first+1, last, len(tasks))) + "\n"
-	}
-	if len(q) == 0 {
-		q = append(q, dim("  No quest work. Press n to add."))
-	}
-	if len(other) == 0 {
-		other = append(other, dim("  No other tasks."))
-	}
-	left += strings.Join(q, "\n") + "\n\n" + section("OTHER") + "\n" + strings.Join(other, "\n")
-	hours := min(24, max(1, m.height-12))
-	if m.width < 95 {
-		hours = min(24, max(1, m.height-limit-17))
-	}
-	startHour := min(7, 24-hours)
-	if m.day.Format(service.DayLayout) == m.now.Format(service.DayLayout) {
-		startHour = max(0, min(24-hours, m.now.Hour()-hours/2))
-	}
-	for h := startHour; h < startHour+hours; h++ {
-		stamp := fmt.Sprintf("%02d:00", h)
-		labels := []string{}
-		first, _ := m.itemsInSlot(m.day, h*2)
-		second, _ := m.itemsInSlot(m.day, h*2+1)
-		for _, item := range first {
-			labels = append(labels, calendarItemLabel(item, m.day.Location()))
-		}
-		for _, item := range second {
-			if !slices.Contains(first, item) {
-				labels = append(labels, calendarItemLabel(item, m.day.Location()))
-			}
-		}
-		line := fmt.Sprintf(" %s │ %s", dim(stamp), strings.Join(labels, ", "))
-		if h == m.now.Hour() && m.day.Format("2006-01-02") == m.now.Format("2006-01-02") {
-			line = accent("▸ ") + line
-		}
-		right += line + "\n"
-	}
-	if m.width < 95 {
-		return title + "\n\n" + left + "\n\n" + right
-	}
-	w := max(36, m.width*55/100-5)
-	return title + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top, box(left, w), "  ", box(right, max(24, m.width-w-12)))
-}
-func calendarItemLabel(item domain.CalendarItem, loc *time.Location) string {
-	marker := "◇"
-	if item.Actual {
-		marker = "◆"
-	}
-	return marker + " " + item.Start.In(loc).Format("15:04") + " " + singleLine(item.Title)
-}
-
 func (m model) visibleRange(count, limit int) (first, last int) {
 	first = max(0, min(m.selection-limit+1, count-limit))
 	return first, min(count, first+limit)
-}
-
-func (m model) taskLine(t domain.Task, index int) string {
-	mark := "○"
-	if t.Done {
-		mark = "✓"
-	} else if t.Recurring {
-		mark = "↻"
-	}
-	cursor := "  "
-	if index == m.selection {
-		cursor = accent("› ")
-	}
-	name := text(t.Title)
-	if t.Done {
-		name = dim(t.Title)
-	}
-	tag := ""
-	if t.QuestName != "" {
-		tag = "  " + lipgloss.NewStyle().Foreground(red).Render("● "+t.QuestName)
-	}
-	return cursor + dim(mark+" ") + name + tag + dim(fmt.Sprintf("  #%d", t.ID))
 }
