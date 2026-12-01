@@ -12,7 +12,7 @@ Ready-made builds for Windows, macOS and Linux are on the [releases page](https:
 
 Icons are generated from `assets/mission.svg` with `scripts/icons.sh`, including the Windows resources (`cmd/quest/rsrc_windows_*.syso`, made with go-winres) that give `quest.exe` its icon in Explorer.
 
-Maintainers publish a release by pushing a version tag: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions runs the tests on Linux, macOS and Windows, builds the archives with `scripts/dist.sh` and creates the release. `make dist VERSION=v0.1.0` builds the same archives locally.
+Maintainers publish a release by pushing a version tag: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions runs the tests on Linux and Windows, builds the archives (macOS ones are cross-compiled and not tested on a Mac) with `scripts/dist.sh` and creates the release. `make dist VERSION=v0.1.0` builds the same archives locally.
 
 ## Requirements
 

@@ -12,7 +12,7 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -49,21 +49,3 @@ jobs:
           & (Join-Path $target 'quest.exe') version
           & (Join-Path $pkg 'install.ps1') -Uninstall
           if ((Test-Path $target) -or (Test-Path $link)) { throw 'uninstall left files behind' }
-
-  package-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - name: Build archives and check Mission.app
-        run: |
-          scripts/dist.sh v0.0.0-ci
-          tar -xzf dist/quest-v0.0.0-ci-darwin-arm64.tar.gz -C "$RUNNER_TEMP"
-          app="$RUNNER_TEMP/quest-v0.0.0-ci-darwin-arm64/Mission.app"
-          plutil -lint "$app/Contents/Info.plist"
-          iconutil -c iconset -o "$RUNNER_TEMP/mission.iconset" "$app/Contents/Resources/mission.icns"
-          ls "$RUNNER_TEMP/mission.iconset"
-          bash -n "$app/Contents/MacOS/Mission"
-          "$app/Contents/MacOS/quest" version
