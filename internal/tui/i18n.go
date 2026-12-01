@@ -206,6 +206,8 @@ var german = map[string]string{
 	"yes":              "ja", "no": "nein", " · any other key cancels": " · andere Taste bricht ab",
 	"Mouse on / off": "Maus an / aus", "Mouse on": "Maus an",
 	"Mouse off · terminal text selection works again": "Maus aus · Text im Terminal markieren geht wieder",
+	"Colors: neon / terminal / none":                  "Farben: Neon / Terminal / keine", "Colors: ": "Farben: ",
+	"neon": "Neon", "terminal": "Terminal", "mono": "keine", "NO_COLOR is set · colors stay off": "NO_COLOR ist gesetzt · Farben bleiben aus",
 	"active": "aktiv", "completed": "abgeschlossen",
 	"Linked tasks · estimate / actual": "Verknüpfte Tasks · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
 

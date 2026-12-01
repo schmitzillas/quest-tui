@@ -189,6 +189,38 @@ func command(svc service.Service, out *commandOutput, dbPath string, rest []stri
 		return exportCommand(db, out, p)
 	case "backup":
 		return backupCommand(db, out, dbPath, p)
+	case "theme":
+		if len(p) == 0 {
+			value, err := db.Setting("theme")
+			if err != nil {
+				return err
+			}
+			if value == "" {
+				value = "auto"
+			}
+			if out.json {
+				return out.encode(map[string]string{"theme": value})
+			}
+			fmt.Println(value)
+			return nil
+		}
+		switch p[0] {
+		case "auto", "neon", "terminal", "mono":
+			value := p[0]
+			if value == "auto" {
+				value = ""
+			}
+			if err := db.SetSetting("theme", value); err != nil {
+				return err
+			}
+			if out.json {
+				return out.encode(map[string]bool{"ok": true})
+			}
+			fmt.Println("Theme", p[0])
+			return nil
+		default:
+			return fmt.Errorf("usage: quest theme [auto|neon|terminal|mono]")
+		}
 	case "lang":
 		if len(p) == 0 {
 			lang, err := db.Setting("language")
@@ -573,6 +605,7 @@ func usage() {
   quest review goal [20h]       Show or set the weekly Quest Work goal
   quest quest progress [ID]     Show total, weekly and task time
   quest lang [de|en|auto]       Show or set the TUI language
+  quest theme [auto|neon|terminal|mono]  Show or set the TUI colors
   quest export [json|csv]       Export all saved records
   quest backup [FILE]           Create a SQLite snapshot
   quest --db NEW restore FILE   Restore to an unused database path

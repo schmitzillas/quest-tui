@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ var paletteCommands = []paletteItem{
 	{label: "Keyboard shortcuts", key: "?"},
 	{label: "Language: English / Deutsch", key: "lang"},
 	{label: "Mouse on / off", key: "mouse"},
+	{label: "Colors: neon / terminal / none", key: "theme"},
 }
 
 func (m model) paletteItems() []paletteItem {
@@ -203,6 +205,25 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 		}
 		language = next
 		m.message = T("Saved")
+	case "theme":
+		if theme == themeMono && os.Getenv("NO_COLOR") != "" {
+			m.message = T("NO_COLOR is set · colors stay off")
+			break
+		}
+		next, name := themeTerminal, "terminal"
+		switch theme {
+		case themeTerminal:
+			next, name = themeMono, "mono"
+		case themeMono:
+			next, name = themeNeon, "neon"
+		}
+		if err := m.db.SetSetting("theme", name); err != nil {
+			m.message = errText(err)
+			break
+		}
+		themeAuto = false
+		applyTheme(next)
+		m.message = T("Colors: ") + T(name)
 	case "mouse":
 		m.mouseOff = !m.mouseOff
 		value, message := "on", T("Mouse on")

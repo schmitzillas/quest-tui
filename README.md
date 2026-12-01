@@ -42,6 +42,14 @@ go build -o quest ./cmd/quest
 
 The TUI speaks English and German. It follows `QUEST_LANG`, then the stored setting, then your locale (`LANG`). Set it permanently with `quest lang de` (or `en`, `auto`), or toggle it from the command palette (`:` → Language). Dates use German day and month names in German mode, and quests are called „Missionen“.
 
+### Colors
+
+- **neon** (default on dark terminals): the truecolor teal/orange look.
+- **terminal**: only the 16 ANSI colors and no background fills, so your terminal theme (for example an Omarchy theme) decides the colors and light backgrounds work.
+- **mono**: no colors at all. Bold, reverse video and distinct glyphs (█ quest, ▒ other, ┊ plan, · empty) carry the meaning.
+
+`NO_COLOR` with any non-empty value always selects mono. Otherwise `QUEST_THEME`, then the stored setting decide. In automatic mode the app asks the terminal for its background color and switches from neon to terminal colors on a light background. Set it with `quest theme auto|neon|terminal|mono` or cycle it from the command palette (`:` → Colors).
+
 ### Weekly review
 
 Review (`6`) is a dashboard: tiles for Quest Work against the weekly goal, planned versus actual time, the Quest Work share and the change against the previous week; a column chart per weekday (worked time stacked as quest and other, planned time beside it); hours per quest in quest colors; a four-week trend; and the tasks whose actual time differs most from their estimate. `h/l` browses weeks, `j/k` scrolls on small terminals, `g` sets the goal.

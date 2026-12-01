@@ -175,12 +175,11 @@ func (m model) questPickerView() string {
 
 func budgetBar(spent, budget int64, width int, c interface{ RGBA() (r, g, b, a uint32) }) string {
 	filled := min(width, int(float64(spent)/float64(max(1, budget))*float64(width)))
-	bar := lipgloss.NewStyle().Foreground(c).Render(strings.Repeat("━", filled)) +
-		lipgloss.NewStyle().Foreground(border).Render(strings.Repeat("━", width-filled))
+	out := bar(filled, width, c)
 	if spent > budget {
-		bar += warn(" !")
+		out += warn(" !")
 	}
-	return bar
+	return out
 }
 
 // questSuggestions returns active quests matching the "#…" word being typed at the end of input.

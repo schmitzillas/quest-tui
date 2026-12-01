@@ -79,6 +79,11 @@ func Run(db *storage.DB) error {
 		return err
 	}
 	setLanguage(stored)
+	storedTheme, err := db.Setting("theme")
+	if err != nil {
+		return err
+	}
+	chooseTheme(storedTheme)
 	mouse, err := db.Setting("mouse")
 	if err != nil {
 		return err
@@ -90,7 +95,13 @@ func Run(db *storage.DB) error {
 	_, err = tea.NewProgram(m).Run()
 	return err
 }
-func (m model) Init() tea.Cmd { return tick() }
+func (m model) Init() tea.Cmd {
+	if themeAuto {
+		// The reply tells whether the terminal is light, see adaptToBackground.
+		return tea.Batch(tick(), tea.RequestBackgroundColor)
+	}
+	return tick()
+}
 func (m *model) refresh() {
 	if err := m.load(); err != nil {
 		m.message = errText(err)
@@ -199,6 +210,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if m.inputMode != inputNone {
 			m.input += singleLine(msg.Content)
 		}
+	case tea.BackgroundColorMsg:
+		adaptToBackground(msg.IsDark())
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
 		return m.updateMouse(msg)
 	case tea.KeyPressMsg:

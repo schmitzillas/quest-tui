@@ -122,16 +122,26 @@ func (m model) planColumn(column string, heading string, tasks []domain.Task, wi
 		Border(lipgloss.RoundedBorder()).BorderForeground(border).Background(panel)
 	if selected {
 		style = style.BorderForeground(orange)
+		if theme != themeNeon {
+			// Without the neon border color, a heavier line shows the selected column.
+			style = style.Border(lipgloss.ThickBorder())
+		}
 	}
 	return style.Render(strings.Join(lines, "\n"))
 }
 
 // cellPainter styles every fragment of a calendar cell with the same background,
 // so nested colors cannot reset the column highlight.
-type cellPainter struct{ bg color.Color }
+type cellPainter struct {
+	bg      color.Color
+	reverse bool // marks the cursor where the theme has no background colors
+}
 
 func (p cellPainter) paint(fg color.Color, bold bool, s string) string {
 	style := lipgloss.NewStyle().Foreground(fg).Bold(bold)
+	if p.reverse {
+		style = style.Reverse(true)
+	}
 	if p.bg != nil {
 		style = style.Background(p.bg)
 	}
@@ -144,7 +154,7 @@ func (m model) calendarCell(day time.Time, minute, width int, cursor bool) strin
 	painter := cellPainter{}
 	switch {
 	case cursor:
-		painter.bg = cursorBG
+		painter.bg, painter.reverse = cursorBG, theme != themeNeon
 	case selectedDay:
 		painter.bg = columnBG
 	}

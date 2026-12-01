@@ -69,12 +69,12 @@ func (m model) reviewTiles(width int) string {
 	goal := r.GoalProgress(r.GoalSeconds)
 	tiles := []struct {
 		label, value, detail string
-		bar                  string
+		bar                  func(int) string
 	}{
 		{T("Quest work"), d(r.QuestSeconds), fmt.Sprintf(T("of %s goal"), d(r.GoalSeconds)), meter(goal, orange)},
-		{T("Planned → actual"), d(r.Planned) + " → " + d(r.Actual()), colored(deltaColor, domain.SignedDuration(delta)), ""},
+		{T("Planned → actual"), d(r.Planned) + " → " + d(r.Actual()), colored(deltaColor, domain.SignedDuration(delta)), nil},
 		{T("Quest share"), fmt.Sprintf("%d%%", r.QuestShare()), T("Other") + " " + d(r.OtherSeconds), meter(r.QuestShare(), teal)},
-		{T("vs previous week"), colored(changeColor, arrow+" "+domain.SignedDuration(change)), T("Previous week ") + d(previous.Actual()), ""},
+		{T("vs previous week"), colored(changeColor, arrow+" "+domain.SignedDuration(change)), T("Previous week ") + d(previous.Actual()), nil},
 	}
 	columns := 4
 	switch {
@@ -88,8 +88,8 @@ func (m model) reviewTiles(width int) string {
 	for i, tile := range tiles {
 		inner := boxInner(tileWidth)
 		content := section(tile.label) + "\n" + lipgloss.NewStyle().Foreground(pale).Bold(true).Render(tile.value) + "\n" + dim(tile.detail)
-		if tile.bar != "" {
-			content += "\n" + fitMeter(tile.bar, inner)
+		if tile.bar != nil {
+			content += "\n" + tile.bar(inner)
 		} else {
 			content += "\n"
 		}
@@ -113,25 +113,13 @@ func colored(c color.Color, s string) string {
 	return lipgloss.NewStyle().Foreground(c).Bold(true).Render(s)
 }
 
-// meter is a placeholder carrying percent and color; fitMeter draws it at the final width.
-func meter(percent int, c color.Color) string {
-	return fmt.Sprintf("%d|%s", percent, colorHex(c))
-}
-
-func colorHex(c color.Color) string {
-	r, g, b, _ := c.RGBA()
-	return fmt.Sprintf("#%02X%02X%02X", r>>8, g>>8, b>>8)
-}
-
-func fitMeter(spec string, width int) string {
-	var percent int
-	var hex string
-	fmt.Sscanf(strings.Replace(spec, "|", " ", 1), "%d %s", &percent, &hex)
-	label := fmt.Sprintf(" %d%%", percent)
-	bar := max(4, width-ansi.StringWidth(label))
-	filled := min(bar, percent*bar/100)
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render(strings.Repeat("━", filled)) +
-		lipgloss.NewStyle().Foreground(border).Render(strings.Repeat("━", bar-filled)) + dim(label)
+// meter returns a function that draws a percent bar at the tile's final width.
+func meter(percent int, c color.Color) func(int) string {
+	return func(width int) string {
+		label := fmt.Sprintf(" %d%%", percent)
+		size := max(4, width-ansi.StringWidth(label))
+		return bar(percent*size/100, size, c) + dim(label)
+	}
 }
 
 // weekChart draws one column per weekday: worked time stacked quest (orange) over other (teal),
@@ -150,18 +138,23 @@ func (m model) weekChart(width, height int) string {
 		return max(0, min(8, units-level*8))
 	}
 	lines := []string{section(T("Daily work")) + "  " + colored(orange, "█") + dim(" "+T("quest")) + "  " +
-		colored(teal, "█") + dim(" "+T("other")) + "  " + dim("▏"+T("planned")), ""}
+		colored(teal, otherGlyph("█")) + dim(" "+T("other")) + "  " + dim("▏"+T("planned")), ""}
 	for row := height - 1; row >= 0; row-- {
 		var line strings.Builder
 		for _, day := range r.Days {
 			questUnits := int(float64(day.QuestSeconds) / float64(peak) * float64(height*8))
 			actual := cell(day.Actual(), row)
-			c := teal
-			if row*8+actual <= questUnits || row*8 < questUnits {
-				c = orange
+			c, glyph := orange, eighths[actual]
+			if row*8 >= questUnits {
+				// This cell is above the quest share: other work.
+				c, glyph = teal, otherGlyph(glyph)
 			}
-			bar := lipgloss.NewStyle().Foreground(c).Render(strings.Repeat(eighths[actual], barWidth))
-			plan := lipgloss.NewStyle().Foreground(muted).Render(eighths[cell(day.Planned, row)])
+			bar := lipgloss.NewStyle().Foreground(c).Render(strings.Repeat(glyph, barWidth))
+			planned := eighths[cell(day.Planned, row)]
+			if theme == themeMono && planned != " " {
+				planned = "┊" // a dotted line keeps the plan apart from worked time
+			}
+			plan := lipgloss.NewStyle().Foreground(muted).Render(planned)
 			line.WriteString(" " + bar + plan + strings.Repeat(" ", max(0, colWidth-barWidth-2)))
 		}
 		lines = append(lines, line.String())
@@ -239,7 +232,7 @@ func (m model) trend(width int) string {
 			case x < quest:
 				b.WriteString(colored(orange, "█"))
 			case x < filled:
-				b.WriteString(colored(teal, "█"))
+				b.WriteString(colored(teal, otherGlyph("█")))
 			case x == plan-1 || x < plan && x == bar-1:
 				b.WriteString(dim("▏"))
 			default:

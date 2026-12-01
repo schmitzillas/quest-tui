@@ -110,8 +110,7 @@ func (m model) home() string {
 func (m model) goalMeter(width int) string {
 	pct := domain.Percent(m.weekQuestTime, m.weekGoalSeconds)
 	filled := min(width, pct*width/100)
-	return accent(strings.Repeat("━", filled)) + lipgloss.NewStyle().Foreground(border).Render(strings.Repeat("━", width-filled)) +
-		dim(fmt.Sprintf(" %d%%", pct))
+	return bar(filled, width, orange) + dim(fmt.Sprintf(" %d%%", pct))
 }
 
 // timeline renders one line per hour. Compact mode lists only hours with entries.
