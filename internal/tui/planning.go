@@ -47,7 +47,7 @@ func (m model) weekColumns(available, minimum int) (time.Time, int, int) {
 func (m model) weekHeading(title string) string {
 	start := domain.WeekStart(m.day)
 	year, week := start.ISOWeek()
-	return accent(title) + "  " + dim(fmt.Sprintf("%d-W%02d · %s – %s", year, week, start.Format("02 Jan"), start.AddDate(0, 0, 6).Format("02 Jan")))
+	return accent(title) + "  " + dim(fmt.Sprintf("%d-W%02d · %s – %s", year, week, localDate(start, "02 Jan"), localDate(start.AddDate(0, 0, 6), "02 Jan")))
 }
 
 func (m *model) loadCalendar() {
@@ -195,14 +195,14 @@ func (m *model) beginCalendarForm(kind string, edit bool) {
 	}
 	if edit {
 		if !ok {
-			m.message = "No planned block here · n plans one"
+			m.message = T("No planned block here · n plans one")
 			return
 		}
 		blockID = item.ID
 		start, end = formatInstant(item.Start, loc), formatInstant(item.End, loc)
 	}
 	m.form = &editForm{kind: kind, blockID: blockID, fields: []editField{
-		{"Task ID", taskID}, {"Start", start}, {"End", end},
+		{T("Task ID"), taskID}, {"Start", start}, {T("End"), end},
 	}, cursor: len(taskID)}
 	m.message = ""
 }
@@ -211,7 +211,7 @@ func (m *model) beginCalendarForm(kind string, edit bool) {
 func (m *model) shiftBlock(minutes int, resize bool) {
 	item, ok := m.selectedCalendarBlock()
 	if !ok {
-		m.message = "No planned block here"
+		m.message = T("No planned block here")
 		return
 	}
 	loc := m.day.Location()
@@ -229,20 +229,20 @@ func (m *model) shiftBlock(minutes int, resize bool) {
 		block.End = block.End.Add(time.Duration(minutes) * time.Minute)
 	}
 	if !block.End.After(block.Start) {
-		m.message = "A block needs at least a few minutes"
+		m.message = T("A block needs at least a few minutes")
 		return
 	}
 	id, err := m.db.SaveBlock(block)
 	if err != nil {
-		m.message = err.Error()
+		m.message = errText(err)
 		return
 	}
-	label := "move block"
+	label := T("move block")
 	if resize {
-		label = "resize block"
+		label = T("resize block")
 	}
 	m.undoBlock(label, item.TimeBlock, id)
-	m.message = fmt.Sprintf("%s  %s–%s · u undo", singleLine(item.Title), block.Start.In(loc).Format("15:04"), block.End.In(loc).Format("15:04"))
+	m.message = fmt.Sprintf(T("%s  %s–%s · u undo"), singleLine(item.Title), block.Start.In(loc).Format("15:04"), block.End.In(loc).Format("15:04"))
 	if !resize {
 		// Keep the cursor on the block, also when it crosses midnight.
 		start := block.Start.In(loc)
@@ -279,5 +279,5 @@ func (m *model) cycleZoom() {
 	m.calendarStep = calendarSteps[(current+1)%len(calendarSteps)]
 	m.calendarMin = m.calendarMin / m.calendarStep * m.calendarStep
 	m.calendarOverlap = 0
-	m.message = fmt.Sprintf("Zoom: %d minutes per row", m.calendarStep)
+	m.message = fmt.Sprintf(T("Zoom: %d minutes per row"), m.calendarStep)
 }

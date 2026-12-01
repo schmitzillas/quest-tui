@@ -130,50 +130,50 @@ func (m *model) applyPicker(purpose string, task domain.Task) {
 	if purpose == "actual" {
 		loc := m.day.Location()
 		m.form = &editForm{kind: "actual", fields: []editField{
-			{"Task ID", strconv.FormatInt(task.ID, 10)}, {"Start", formatInstant(start, loc)}, {"End", formatInstant(end, loc)},
+			{T("Task ID"), strconv.FormatInt(task.ID, 10)}, {"Start", formatInstant(start, loc)}, {T("End"), formatInstant(end, loc)},
 		}, index: 2}
 		m.form.cursor = utf8.RuneCountInString(m.form.fields[2].value)
 		return
 	}
 	id, err := m.db.SaveBlock(domain.TimeBlock{TaskID: task.ID, Start: start, End: end})
 	if err != nil {
-		m.message = err.Error()
+		m.message = errText(err)
 		return
 	}
-	m.undoBlock("plan block", domain.TimeBlock{}, id)
+	m.undoBlock(T("plan block"), domain.TimeBlock{}, id)
 	if task.Day == "" {
 		// A task planned on the calendar leaves the inbox for that day.
 		if err := m.moveTask(task, m.day.Format(service.DayLayout)); err != nil {
-			m.message = err.Error()
+			m.message = errText(err)
 			return
 		}
 		// One undo removes both the block and the move.
 		move, block := m.history[len(m.history)-1], m.history[len(m.history)-2]
-		m.history = append(m.history[:len(m.history)-2], undoEntry{label: "plan block", run: func() error {
+		m.history = append(m.history[:len(m.history)-2], undoEntry{label: T("plan block"), run: func() error {
 			if err := move.run(); err != nil {
 				return err
 			}
 			return block.run()
 		}})
 	}
-	m.message = fmt.Sprintf("Planned %s  %s–%s · J/K move · +/- length", singleLine(task.Title), start.Format("15:04"), end.Format("15:04"))
+	m.message = fmt.Sprintf(T("Planned %s  %s–%s · J/K move · +/- length"), singleLine(task.Title), start.Format("15:04"), end.Format("15:04"))
 	m.refresh()
 	m.selectBlock(id)
 }
 
 func (m model) pickerView() string {
 	p := m.picker
-	title := "PLAN A BLOCK"
+	title := T("PLAN A BLOCK")
 	if p.purpose == "actual" {
-		title = "LOG WORKED TIME"
+		title = T("LOG WORKED TIME")
 	}
-	heading := accent(title) + dim("  "+m.day.Format("Mon 02 Jan")+" · "+minuteLabel(m.calendarMin))
+	heading := accent(title) + dim("  "+localDate(m.day, "Mon 02 Jan")+" · "+minuteLabel(m.calendarMin))
 	width := max(1, m.width-4)
 	prompt := ansi.Truncate(ansi.TruncateLeft(p.query, max(0, ansi.StringWidth(p.query)-width+3), "…")+"▏", width, "…")
 	lines := []string{heading, text("› " + prompt), ""}
 	items := m.pickerItems()
 	if len(items) == 0 {
-		return strings.Join(append(lines, dim("No open tasks match. Esc closes, n on Home adds one.")), "\n")
+		return strings.Join(append(lines, dim(T("No open tasks match. Esc closes, n on Home adds one."))), "\n")
 	}
 	// Render with group headings, scrolled so the selection stays visible.
 	var rows []string
@@ -183,7 +183,7 @@ func (m model) pickerView() string {
 			if i > 0 {
 				rows = append(rows, "")
 			}
-			rows = append(rows, section(pickerGroupNames[item.group]))
+			rows = append(rows, section(T(pickerGroupNames[item.group])))
 		}
 		if i == p.index {
 			selectedRow = len(rows)
@@ -203,7 +203,7 @@ func (m model) pickerLine(item pickerItem, selected bool) string {
 	}
 	detail := []string{domain.HumanDuration(m.blockLength(task).Milliseconds() / 1000)}
 	if task.EstimateMin <= 0 {
-		detail[0] += " (no estimate)"
+		detail[0] += T(" (no estimate)")
 	}
 	if item.group == groupOther {
 		detail = append(detail, task.Day)

@@ -36,6 +36,7 @@ var paletteCommands = []paletteItem{
 	{label: "Undo last change", key: "u"},
 	{label: "Filter tasks in this view", key: "filter"},
 	{label: "Keyboard shortcuts", key: "?"},
+	{label: "Language: English / Deutsch", key: "lang"},
 }
 
 func (m model) paletteItems() []paletteItem {
@@ -50,10 +51,11 @@ func (m model) paletteItems() []paletteItem {
 		}
 	}
 	for i, tab := range tabs {
-		add(paletteItem{label: tab, kind: "View", key: strconv.Itoa(i + 1)})
+		add(paletteItem{label: T(tab), kind: "View", key: strconv.Itoa(i + 1)})
 	}
 	for _, item := range paletteCommands {
 		item.kind = "Command"
+		item.label = T(item.label)
 		add(item)
 	}
 	if !state.commandsOnly && len(terms) > 0 {
@@ -65,7 +67,7 @@ func (m model) paletteItems() []paletteItem {
 			add(paletteItem{label: task.Title, detail: fmt.Sprintf("#%d · %s · %s", task.ID, day, task.QuestName), kind: "Task", id: task.ID})
 		}
 		for _, quest := range m.quests {
-			add(paletteItem{label: quest.Name, detail: fmt.Sprintf("#%d · %s", quest.ID, quest.Status), kind: "Quest", id: quest.ID})
+			add(paletteItem{label: quest.Name, detail: fmt.Sprintf("#%d · %s", quest.ID, T(quest.Status)), kind: "Quest", id: quest.ID})
 		}
 	}
 	slices.SortStableFunc(results, func(a, b paletteItem) int { return b.score - a.score })
@@ -151,7 +153,7 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 	case "Task":
 		task, err := m.db.Task(item.id)
 		if err != nil {
-			m.message = err.Error()
+			m.message = errText(err)
 			return m, nil
 		}
 		m.tab, m.selection, m.search = tabHome, 0, ""
@@ -159,7 +161,7 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 		if !m.inbox {
 			m.day, err = time.ParseInLocation(service.DayLayout, task.Day, m.day.Location())
 			if err != nil {
-				m.message = err.Error()
+				m.message = errText(err)
 				return m, nil
 			}
 		}
@@ -189,6 +191,17 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 		if item.key == "new task" {
 			m.inputMode, m.input = inputTask, ""
 		}
+	case "lang":
+		next := "de"
+		if language == "de" {
+			next = "en"
+		}
+		if err := m.db.SetSetting("language", next); err != nil {
+			m.message = errText(err)
+			break
+		}
+		language = next
+		m.message = T("Saved")
 	case "filter":
 		m.inputMode, m.input = inputSearch, m.search
 	default:
@@ -200,9 +213,9 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 
 func (m model) paletteView() string {
 	p := m.palette
-	label := "Search tasks, quests and commands"
+	label := T("Search tasks, quests and commands")
 	if p.commandsOnly {
-		label = "Commands"
+		label = T("Commands")
 	}
 	width := max(1, m.width-4)
 	prompt := ansi.Truncate(ansi.TruncateLeft(p.query, max(0, ansi.StringWidth(p.query)-width+3), "…")+"▏", width, "…")
@@ -217,14 +230,14 @@ func (m model) paletteView() string {
 		if i == p.index {
 			cursor, title = accent("› "), accent(singleLine(item.label))
 		}
-		label := item.kind
+		label := T(item.kind)
 		if item.detail != "" {
 			label += " · " + singleLine(item.detail)
 		}
 		lines = append(lines, cursor+title+dim("  "+label))
 	}
 	if len(items) == 0 {
-		lines = append(lines, dim("No matches"))
+		lines = append(lines, dim(T("No matches")))
 	}
 	return strings.Join(lines, "\n")
 }

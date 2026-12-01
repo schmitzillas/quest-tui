@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"database/sql"
 	"fmt"
 	"strconv"
 	"time"
@@ -85,4 +86,20 @@ func (d *DB) PlannedBlocks(from, to time.Time) ([]domain.CalendarItem, error) {
 func (d *DB) UnblockedEstimates(from, to string) ([]domain.Task, error) {
 	return d.listTasks(taskSelect+` WHERE t.day>=? AND t.day<? AND t.estimate_min>0
 		AND NOT EXISTS (SELECT 1 FROM time_blocks b WHERE b.task_id=t.id)`, from, to)
+}
+
+// Setting returns a stored preference, or "" when it was never set.
+func (d *DB) Setting(key string) (string, error) {
+	var value string
+	err := d.Conn.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&value)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return value, err
+}
+
+func (d *DB) SetSetting(key, value string) error {
+	_, err := d.Conn.Exec(`INSERT INTO settings(key,value) VALUES(?,?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	return err
 }

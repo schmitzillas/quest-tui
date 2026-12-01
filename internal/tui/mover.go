@@ -32,7 +32,7 @@ func (m model) updateMover(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q":
 		m.mover = nil
-		m.message = "Cancelled"
+		m.message = T("Cancelled")
 	case "h", "left":
 		mv.target, mv.inbox = mv.target.AddDate(0, 0, -1), false
 	case "l", "right":
@@ -65,10 +65,10 @@ func (m model) updateMover(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if err := m.moveTask(mv.task, day); err != nil {
-			m.message = err.Error()
+			m.message = errText(err)
 			break
 		}
-		m.message = "Moved to " + m.moveLabel(mv) + " · u undo"
+		m.message = T("Moved to ") + m.moveLabel(mv) + T(" · u undo")
 		m.refresh()
 	}
 	return m, nil
@@ -85,12 +85,12 @@ func (m model) moveLabel(mv *moveState) string {
 	if mv.inbox {
 		return "Inbox"
 	}
-	label := mv.target.Format("Mon 02 Jan")
+	label := localDate(mv.target, "Mon 02 Jan")
 	switch mv.target.Format(service.DayLayout) {
 	case m.now.Format(service.DayLayout):
-		label += " (today)"
+		label += T(" (today)")
 	case m.now.AddDate(0, 0, 1).Format(service.DayLayout):
-		label += " (tomorrow)"
+		label += T(" (tomorrow)")
 	}
 	return label
 }
@@ -102,7 +102,7 @@ func (m model) moverPrompt() string {
 	start := domain.WeekStart(mv.target)
 	for i := 0; i < 7; i++ {
 		day := start.AddDate(0, 0, i)
-		label := day.Format("Mon 02")
+		label := localDate(day, "Mon 02")
 		switch {
 		case !mv.inbox && day.Format(service.DayLayout) == mv.target.Format(service.DayLayout):
 			strip += activeTab(label) + " "
@@ -120,5 +120,5 @@ func (m model) moverPrompt() string {
 		inbox = activeTab("Inbox")
 	}
 	return fmt.Sprintf("  %s %s → %s\n  %s %s",
-		accent("MOVE"), text(singleLine(mv.task.Title)), accent(m.moveLabel(mv)), strip, inbox)
+		accent(T("MOVE")), text(singleLine(mv.task.Title)), accent(m.moveLabel(mv)), strip, inbox)
 }

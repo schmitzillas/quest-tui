@@ -38,6 +38,14 @@ go build -o quest ./cmd/quest
 ./quest backup
 ```
 
+### Language
+
+The TUI speaks English and German. It follows `QUEST_LANG`, then the stored setting, then your locale (`LANG`). Set it permanently with `quest lang de` (or `en`, `auto`), or toggle it from the command palette (`:` → Language). Dates use German day and month names in German mode.
+
+### Weekly review
+
+Review (`6`) is a dashboard: tiles for Quest Work against the weekly goal, planned versus actual time, the Quest Work share and the change against the previous week; a column chart per weekday (worked time stacked as quest and other, planned time beside it); hours per quest in quest colors; a four-week trend; and the tasks whose actual time differs most from their estimate. `h/l` browses weeks, `j/k` scrolls on small terminals, `g` sets the goal.
+
 ### TUI keys
 
 Every key means the same in every view. `?` lists the keys of the current view first, then the global ones.

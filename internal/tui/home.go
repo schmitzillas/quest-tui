@@ -53,12 +53,12 @@ func (m model) home() string {
 			lines = append(lines, m.taskLine(tasks[i], i))
 		}
 		if len(lines) == 2 {
-			lines = append(lines, dim("No unscheduled tasks. Press n to add one."))
+			lines = append(lines, dim(T("No unscheduled tasks. Press n to add one.")))
 		}
 		return strings.Join(lines, "\n")
 	}
-	title := accent(m.day.Format("Monday, January 02")) + "\n" +
-		dim("Today ") + text(domain.HumanDuration(m.todaySeconds)) + dim("  ·  Week ") +
+	title := accent(localDate(m.day, "Monday, January 02")) + "\n" +
+		dim(T("Today ")) + text(domain.HumanDuration(m.todaySeconds)) + dim(T("  ·  Week ")) +
 		text(domain.HumanDuration(m.weekQuestTime)) + dim(" / "+domain.HumanDuration(m.weekGoalSeconds)) +
 		"  " + m.goalMeter(12)
 
@@ -78,27 +78,27 @@ func (m model) home() string {
 			other = append(other, m.taskLine(tasks[i], i))
 		}
 	}
-	left := section("Quest work") + "\n"
+	left := section(T("Quest work")) + "\n"
 	if first > 0 || last < len(tasks) {
-		left += dim(fmt.Sprintf("  Tasks %d–%d of %d", first+1, last, len(tasks))) + "\n"
+		left += dim(fmt.Sprintf(T("  Tasks %d–%d of %d"), first+1, last, len(tasks))) + "\n"
 	}
 	if len(quest) == 0 {
-		quest = append(quest, dim("  No quest work. Press n to add."))
+		quest = append(quest, dim(T("  No quest work. Press n to add.")))
 	}
 	if len(other) == 0 {
-		other = append(other, dim("  No other tasks."))
+		other = append(other, dim(T("  No other tasks.")))
 	}
-	left += strings.Join(quest, "\n") + "\n\n" + section("Other") + "\n" + strings.Join(other, "\n")
+	left += strings.Join(quest, "\n") + "\n\n" + section(T("Other")) + "\n" + strings.Join(other, "\n")
 
 	if !wide {
 		used := 3 + strings.Count(left, "\n") + 1 + 2
 		rows := max(1, m.bodyHeight()-used-1)
-		right := section("Timeline") + "\n" + strings.Join(m.timeline(rows, m.width-2, true), "\n")
+		right := section(T("Timeline")) + "\n" + strings.Join(m.timeline(rows, m.width-2, true), "\n")
 		return title + "\n\n" + left + "\n\n" + right
 	}
 	w := max(36, m.width*55/100)
 	rw := max(24, m.width-w-2)
-	right := section("Timeline") + "\n" + strings.Join(m.timeline(max(1, boxHeight-5), boxInner(rw), false), "\n")
+	right := section(T("Timeline")) + "\n" + strings.Join(m.timeline(max(1, boxHeight-5), boxInner(rw), false), "\n")
 	return title + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top,
 		boxSized(left, w, boxHeight), "  ", boxSized(right, rw, boxHeight))
 }
@@ -147,7 +147,7 @@ func (m model) timeline(rows, width int, compact bool) []string {
 		}
 	}
 	if len(hours) == 0 {
-		return []string{dim("  Nothing scheduled.")}
+		return []string{dim(T("  Nothing scheduled."))}
 	}
 	if len(hours) > rows {
 		anchor := 0
@@ -169,7 +169,7 @@ func (m model) timeline(rows, width int, compact bool) []string {
 		}
 		content := strings.Join(labels[h], dim(", "))
 		if content == "" && today && h == m.now.Hour() {
-			content = accent("now " + m.now.Format("15:04"))
+			content = accent(T("now ") + m.now.Format("15:04"))
 		}
 		out = append(out, ansi.Truncate(gutter+stamp+bar+content, max(1, width), "…"))
 	}

@@ -30,15 +30,15 @@ func (m *model) pushUndo(label string, run func() error) {
 
 func (m *model) undoLast() {
 	if len(m.history) == 0 {
-		m.message = "Nothing to undo"
+		m.message = T("Nothing to undo")
 		return
 	}
 	last := m.history[len(m.history)-1]
 	m.history = m.history[:len(m.history)-1]
 	if err := last.run(); err != nil {
-		m.message = "Undo failed: " + err.Error()
+		m.message = T("Undo failed: ") + errText(err)
 	} else {
-		m.message = "Undone: " + last.label
+		m.message = T("Undone: ") + last.label
 	}
 	m.refresh()
 }
@@ -57,50 +57,50 @@ func (m *model) answerConfirm(key string) {
 		m.refresh()
 		return
 	}
-	m.message = "Cancelled"
+	m.message = T("Cancelled")
 }
 
 func (m *model) toggleDone(t domain.Task) {
 	if err := m.db.SetDone(t.ID, !t.Done); err != nil {
-		m.message = err.Error()
+		m.message = errText(err)
 		return
 	}
-	label := "done"
+	label := "Done"
 	if t.Done {
-		label = "reopened"
+		label = "Reopened"
 	}
-	m.pushUndo(label+" "+singleLine(t.Title), func() error { return m.db.SetDone(t.ID, t.Done) })
-	m.message = fmt.Sprintf("%s %s · u undo", capitalize(label), singleLine(t.Title))
+	m.pushUndo(T(label)+" "+singleLine(t.Title), func() error { return m.db.SetDone(t.ID, t.Done) })
+	m.message = fmt.Sprintf(T("%s %s · u undo"), T(label), singleLine(t.Title))
 	m.refresh()
 }
 
 func (m *model) confirmDeleteTask(t domain.Task) {
-	m.ask(fmt.Sprintf("Delete task %q?", singleLine(t.Title)), func(m *model) {
+	m.ask(fmt.Sprintf(T("Delete task %q?"), singleLine(t.Title)), func(m *model) {
 		restore, err := m.db.DeleteTaskRestorable(t.ID)
 		if err != nil {
-			m.message = err.Error()
+			m.message = errText(err)
 			return
 		}
-		m.pushUndo("delete "+singleLine(t.Title), restore)
-		m.message = "Deleted · u undo"
+		m.pushUndo(T("delete ")+singleLine(t.Title), restore)
+		m.message = T("Deleted · u undo")
 	})
 }
 
 func (m *model) confirmDeleteBlock(block domain.CalendarItem) {
 	if block.ID == 0 {
 		// Blocks derived from a task's start time live on the task.
-		m.message = "This block comes from the task's start time · e on Home clears it"
+		m.message = T("This block comes from the task's start time · e on Home clears it")
 		return
 	}
-	m.ask(fmt.Sprintf("Delete block %q %s?", singleLine(block.Title), block.Start.In(m.day.Location()).Format("15:04")), func(m *model) {
+	m.ask(fmt.Sprintf(T("Delete block %q %s?"), singleLine(block.Title), block.Start.In(m.day.Location()).Format("15:04")), func(m *model) {
 		if err := m.db.DeleteBlock(block.ID); err != nil {
-			m.message = err.Error()
+			m.message = errText(err)
 			return
 		}
 		restored := block.TimeBlock
 		restored.ID = 0
-		m.pushUndo("delete block", func() error { _, err := m.db.SaveBlock(restored); return err })
-		m.message = "Block deleted · u undo"
+		m.pushUndo(T("delete block"), func() error { _, err := m.db.SaveBlock(restored); return err })
+		m.message = T("Block deleted · u undo")
 	})
 }
 
@@ -109,7 +109,7 @@ func (m *model) moveTask(t domain.Task, day string) error {
 	if err := m.svc.MoveTask(t.ID, day); err != nil {
 		return err
 	}
-	m.pushUndo("move "+singleLine(t.Title), func() error {
+	m.pushUndo(T("move ")+singleLine(t.Title), func() error {
 		if err := m.db.MoveTask(t.ID, t.Day); err != nil {
 			return err
 		}
@@ -149,11 +149,11 @@ func (m *model) questStatus(q domain.Quest, action string) {
 		err, revert = m.db.ArchiveQuest(q.ID, false), func() error { return m.db.ArchiveQuest(q.ID, true) }
 	}
 	if err != nil {
-		m.message = err.Error()
+		m.message = errText(err)
 		return
 	}
-	m.pushUndo(action+" "+singleLine(q.Name), revert)
-	m.message = fmt.Sprintf("%s %s · u undo", capitalize(pastTense(action)), singleLine(q.Name))
+	m.pushUndo(T(action)+" "+singleLine(q.Name), revert)
+	m.message = fmt.Sprintf(T("%s %s · u undo"), T(capitalize(pastTense(action))), singleLine(q.Name))
 	m.refresh()
 }
 

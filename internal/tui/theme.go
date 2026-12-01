@@ -85,3 +85,13 @@ func rule(width int) string {
 func activeTab(s string) string {
 	return lipgloss.NewStyle().Foreground(ink).Background(orange).Bold(true).Render(" " + s + " ")
 }
+
+// boxTight is a panel without vertical padding, for dense dashboards.
+func boxTight(content string, w, h int) string {
+	style := lipgloss.NewStyle().Width(max(1, w)).Padding(0, 2).Border(lipgloss.RoundedBorder()).
+		BorderForeground(border).Background(panel)
+	if h > 0 {
+		style = style.Height(h)
+	}
+	return style.Render(content)
+}

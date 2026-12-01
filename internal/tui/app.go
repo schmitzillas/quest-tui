@@ -16,7 +16,7 @@ import (
 	"github.com/schmitzillas/quest-tui/internal/storage"
 )
 
-var tabs = []string{"HOME", "PLAN", "CALENDAR", "FOCUS", "QUESTS", "REVIEW"}
+var tabs = []string{T("HOME"), "PLAN", T("CALENDAR"), T("FOCUS"), "QUESTS", T("REVIEW")}
 
 type model struct {
 	db              *storage.DB
@@ -71,17 +71,22 @@ type tickMsg time.Time
 
 func tick() tea.Cmd { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }) }
 func Run(db *storage.DB) error {
+	stored, err := db.Setting("language")
+	if err != nil {
+		return err
+	}
+	setLanguage(stored)
 	m := model{db: db, svc: service.Service{DB: db}, day: time.Now(), now: time.Now(), width: 100, height: 32, calendarStep: 30, calendarMin: (time.Now().Hour()*60 + time.Now().Minute()) / 30 * 30}
 	if err := m.load(); err != nil {
 		return err
 	}
-	_, err := tea.NewProgram(m).Run()
+	_, err = tea.NewProgram(m).Run()
 	return err
 }
 func (m model) Init() tea.Cmd { return tick() }
 func (m *model) refresh() {
 	if err := m.load(); err != nil {
-		m.message = err.Error()
+		m.message = errText(err)
 	}
 }
 
@@ -249,9 +254,9 @@ func (m model) selected() (domain.Task, bool) {
 }
 func displayErr(err error) string {
 	if err == nil {
-		return "Saved"
+		return T("Saved")
 	}
-	return err.Error()
+	return errText(err)
 }
 func (m model) View() tea.View {
 	var body string
@@ -275,16 +280,16 @@ func (m model) View() tea.View {
 		footer = "  " + accent(m.message) + "\n" + footer
 	}
 	if m.confirm != nil {
-		footer = "  " + warn("? ") + text(m.confirm.prompt) + "  " + cyan("y") + dim(" yes · any other key cancels") + "\n" + footer
+		footer = "  " + warn("? ") + text(m.confirm.prompt) + "  " + cyan("y") + dim(T(" yes · any other key cancels")) + "\n" + footer
 	}
 	if m.inputMode != inputNone {
-		footer = accent("  "+inputLabels[m.inputMode]+" › ") + text(m.input+"█") + dim("   Enter save · Esc cancel") + "\n" + footer
+		footer = accent("  "+T(inputLabels[m.inputMode])+" › ") + text(m.input+"█") + dim(T("   Enter save · Esc cancel")) + "\n" + footer
 	}
 	switch {
 	case m.picker != nil:
 		body, footer = m.pickerView(), m.keyHints([][2]string{{"type", "filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "cancel"}})
 	case m.mover != nil:
-		footer = m.moverPrompt() + "\n" + m.keyHints([][2]string{{"h/l", "day"}, {"[/]", "week"}, {"t", "today"}, {"T", "tomorrow"}, {"w", "next week"}, {"i", "inbox"}, {"Enter", "move"}, {"Esc", "cancel"}})
+		footer = m.moverPrompt() + "\n" + m.keyHints([][2]string{{"h/l", "day"}, {"[/]", "week"}, {"t", "today"}, {"T", "tomorrow"}, {"w", T("next week")}, {"i", "inbox"}, {"Enter", "move"}, {"Esc", "cancel"}})
 	case m.palette != nil:
 		body, footer = m.paletteView(), m.keyHints([][2]string{{"↑/↓", "select"}, {"Enter", "open"}, {"Esc", "close"}})
 	case m.helpOpen:
@@ -317,12 +322,13 @@ func (m model) navBar() string {
 // tabBar lists the views; compact mode shows only numbers for inactive tabs.
 func (m model) tabBar(compact bool) string {
 	nav := cyan("◉ QUEST") + "  "
-	for i, t := range tabs {
+	for i := range tabs {
+		t := T(tabs[i])
 		label := strconv.Itoa(i+1) + " " + t
 		if m.width < 70 || compact && i != m.tab {
 			label = strconv.Itoa(i + 1)
 			if i == m.tab && m.width >= 30 {
-				label += " " + tabs[i]
+				label += " " + t
 			}
 		}
 		if i == m.tab {
@@ -356,13 +362,13 @@ func (m model) focusBadge() string {
 func (m model) keyHints(keys [][2]string) string {
 	out := " "
 	for i, k := range keys {
-		hint := " " + cyan(k[0]) + " " + dim(k[1])
+		hint := " " + cyan(k[0]) + " " + dim(T(k[1]))
 		rest := ""
 		if i < len(keys)-1 {
-			rest = "  " + cyan("?") + " " + dim("more")
+			rest = "  " + cyan("?") + " " + dim(T("more"))
 		}
 		if ansi.StringWidth(out+hint+rest) > m.width {
-			return out + "  " + cyan("?") + " " + dim("more")
+			return out + "  " + cyan("?") + " " + dim(T("more"))
 		}
 		out += hint + " "
 	}

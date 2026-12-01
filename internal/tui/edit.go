@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"fmt"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -31,8 +31,8 @@ func (m *model) beginEdit() {
 	case m.tab == tabQuests && m.selection < len(m.quests):
 		q := m.quests[m.selection]
 		m.form = &editForm{quest: q, fields: []editField{
-			{"Name", q.Name}, {"Description", q.Description}, {"Color", q.Color},
-			{"Icon", q.Icon}, {"Time budget (0 clears)", strconv.Itoa(q.BudgetMin)},
+			{"Name", q.Name}, {T("Description"), q.Description}, {T("Color"), q.Color},
+			{"Icon", q.Icon}, {T("Time budget (0 clears)"), strconv.Itoa(q.BudgetMin)},
 		}}
 	default:
 		t, ok := m.selected()
@@ -44,9 +44,9 @@ func (m *model) beginEdit() {
 			tag = strconv.FormatInt(*t.QuestID, 10)
 		}
 		m.form = &editForm{task: t, fields: []editField{
-			{"Title", t.Title}, {"Notes", t.Notes}, {"Date (empty for inbox)", t.Day},
-			{"Start (HH:MM)", t.StartAt}, {"Estimate (minutes)", strconv.Itoa(t.EstimateMin)},
-			{"Quest (ID or name)", tag},
+			{T("Title"), t.Title}, {T("Notes"), t.Notes}, {T("Date (empty for inbox)"), t.Day},
+			{T("Start (HH:MM)"), t.StartAt}, {T("Estimate (minutes)"), strconv.Itoa(t.EstimateMin)},
+			{T("Quest (ID or name)"), tag},
 		}}
 	}
 	m.form.cursor = len([]rune(m.form.fields[0].value))
@@ -83,10 +83,10 @@ func (m *model) updateForm(msg tea.KeyPressMsg) {
 		m.message = ""
 	case "enter":
 		if err := m.saveForm(); err != nil {
-			m.message = err.Error()
+			m.message = errText(err)
 		} else {
 			m.form = nil
-			m.message = "Saved · u undo"
+			m.message = T("Saved · u undo")
 			m.refresh()
 		}
 	case "tab", "down":
@@ -131,13 +131,13 @@ func (m *model) saveForm() error {
 		}
 		id, err := m.svc.SaveBlock(f.blockID, f.fields[0].value, f.fields[1].value, f.fields[2].value, m.day.Location())
 		if err == nil {
-			m.undoBlock("edit block", before, id)
+			m.undoBlock(T("edit block"), before, id)
 		}
 		return err
 	case "actual":
 		id, err := strconv.ParseInt(strings.TrimSpace(f.fields[0].value), 10, 64)
 		if err != nil || id <= 0 {
-			return fmt.Errorf("enter a valid task ID")
+			return errors.New(T("enter a valid task ID"))
 		}
 		start, end, err := service.ParseInterval(f.fields[1].value, f.fields[2].value, m.day.Location())
 		if err != nil {
@@ -153,14 +153,14 @@ func (m *model) saveForm() error {
 			return err
 		}
 		if minutes > domain.MaxBudgetMinutes {
-			return fmt.Errorf("quest budget is too large")
+			return errors.New(T("quest budget is too large"))
 		}
 		q.BudgetMin = int(minutes)
 		if err := m.db.UpdateQuest(q); err != nil {
 			return err
 		}
 		before := f.quest
-		m.pushUndo("edit "+singleLine(before.Name), func() error { return m.db.UpdateQuest(before) })
+		m.pushUndo(T("edit ")+singleLine(before.Name), func() error { return m.db.UpdateQuest(before) })
 		return nil
 	}
 	t := f.task
@@ -175,7 +175,7 @@ func (m *model) saveForm() error {
 	}
 	t.EstimateMin, err = strconv.Atoi(strings.TrimSpace(f.fields[4].value))
 	if err != nil {
-		return fmt.Errorf("estimate must be a whole number of minutes")
+		return errors.New(T("estimate must be a whole number of minutes"))
 	}
 	t.QuestID, err = m.svc.ResolveQuest(f.fields[5].value)
 	if err != nil {
@@ -185,19 +185,19 @@ func (m *model) saveForm() error {
 		return err
 	}
 	before := f.task
-	m.pushUndo("edit "+singleLine(before.Title), func() error { return m.db.UpdateTask(before) })
+	m.pushUndo(T("edit ")+singleLine(before.Title), func() error { return m.db.UpdateTask(before) })
 	return nil
 }
 
 func (f editForm) view() string {
-	title := "EDIT TASK"
+	title := T("EDIT TASK")
 	switch {
 	case f.kind == "block":
-		title = "PLANNED TIME BLOCK"
+		title = T("PLANNED TIME BLOCK")
 	case f.kind == "actual":
-		title = "LOG WORK"
+		title = T("LOG WORK")
 	case f.quest.ID != 0:
-		title = "EDIT QUEST"
+		title = T("EDIT QUEST")
 	}
 	lines := []string{accent(title), ""}
 	for i, field := range f.fields {

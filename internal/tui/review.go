@@ -18,7 +18,7 @@ func (m model) dayStep(direction int) int {
 
 func (m model) questView() string {
 	if len(m.questProgress) == 0 {
-		return accent("QUESTS") + "\n\n" + dim("No quests. Press n to add one.")
+		return accent("QUESTS") + "\n\n" + dim(T("No quests. Press n to add one."))
 	}
 	if m.questDetails {
 		return m.reportViewport(m.questLines())
@@ -32,7 +32,7 @@ func (m model) questView() string {
 			status = "✓"
 		}
 		if q.ArchivedAt != "" {
-			status += " archived"
+			status += T(" archived")
 		}
 		if q.Icon != "" {
 			status += " " + singleLine(q.Icon)
@@ -42,7 +42,7 @@ func (m model) questView() string {
 			cursor = accent("› ")
 		}
 		head := lipgloss.NewStyle().Foreground(questColor(q.ID, q.Color)).Render(status)
-		summary := fmt.Sprintf("  #%d · %s week · %s total", q.ID, domain.HumanDuration(q.WeekSeconds), domain.HumanDuration(q.TotalSeconds))
+		summary := fmt.Sprintf(T("  #%d · %s week · %s total"), q.ID, domain.HumanDuration(q.WeekSeconds), domain.HumanDuration(q.TotalSeconds))
 		lines = append(lines, ansi.Truncate(cursor+head+" "+text(singleLine(q.Name))+dim(summary), max(1, m.width), "…"))
 	}
 	return strings.Join(lines, "\n")
@@ -54,28 +54,28 @@ func (m model) questLines() []string {
 	}
 	q := m.questProgress[m.selection]
 	d := domain.HumanDuration
-	lines := []string{accent(singleLine(q.Name)) + dim(fmt.Sprintf("  #%d · %s", q.ID, q.Status))}
+	lines := []string{accent(singleLine(q.Name)) + dim(fmt.Sprintf("  #%d · %s", q.ID, T(q.Status)))}
 	if q.Description != "" {
 		for _, line := range strings.Split(q.Description, "\n") {
 			lines = append(lines, text(singleLine(line)))
 		}
 	}
-	lines = append(lines, "", "Total "+d(q.TotalSeconds),
-		fmt.Sprintf("Week of %s  %s (%s vs previous)", domain.WeekStart(m.day).Format("02 Jan"),
+	lines = append(lines, "", T("Total ")+d(q.TotalSeconds),
+		fmt.Sprintf(T("Week of %s  %s (%s vs previous)"), localDate(domain.WeekStart(m.day), "02 Jan"),
 			d(q.WeekSeconds), domain.SignedDuration(q.WeekSeconds-q.PreviousWeek)),
-		"Previous week  "+d(q.PreviousWeek))
+		T("Previous week  ")+d(q.PreviousWeek))
 	if q.BudgetMin > 0 {
 		budget := int64(q.BudgetMin) * 60
-		lines = append(lines, fmt.Sprintf("Budget  %s / %s (%d%%)", d(q.TotalSeconds), d(budget), domain.Percent(q.TotalSeconds, budget)))
+		lines = append(lines, fmt.Sprintf(T("Budget  %s / %s (%d%%)"), d(q.TotalSeconds), d(budget), domain.Percent(q.TotalSeconds, budget)))
 	}
 	if q.CompletedAt != "" {
-		lines = append(lines, "Completed "+q.CompletedAt[:min(10, len(q.CompletedAt))])
+		lines = append(lines, T("Completed ")+q.CompletedAt[:min(10, len(q.CompletedAt))])
 	}
 	if q.ArchivedAt != "" {
-		lines = append(lines, "Archived "+q.ArchivedAt[:min(10, len(q.ArchivedAt))])
+		lines = append(lines, T("Archived ")+q.ArchivedAt[:min(10, len(q.ArchivedAt))])
 	}
 	if len(q.Tasks) > 0 {
-		lines = append(lines, "", section("Linked tasks · estimate / actual"))
+		lines = append(lines, "", section(T("Linked tasks · estimate / actual")))
 		for _, task := range q.Tasks {
 			lines = append(lines, taskTimeLine(task))
 		}
@@ -85,51 +85,9 @@ func (m model) questLines() []string {
 
 func (m model) review() string {
 	if m.reviewErr != nil {
-		return "Review error: " + m.reviewErr.Error()
+		return T("Review error: ") + m.reviewErr.Error()
 	}
 	return m.reportViewport(m.reviewLines())
-}
-
-func (m model) reviewLines() []string {
-	r := m.weeklyReview
-	d := domain.HumanDuration
-	lines := []string{m.weekHeading("WEEKLY REVIEW"), "",
-		fmt.Sprintf("Quest Work  %s / %s  (%d%% of goal)", d(r.QuestSeconds), d(r.GoalSeconds), r.GoalProgress(r.GoalSeconds)),
-		fmt.Sprintf("Other  %s   ·   Quest Work share  %d%%", d(r.OtherSeconds), r.QuestShare()),
-		"Daily average  " + d(r.Actual()/7),
-		fmt.Sprintf("Planned  %s   ·   Actual  %s   ·   Difference  %s", d(r.Planned), d(r.Actual()), domain.SignedDuration(r.Delta())),
-		"", section("Daily work · █ quest · ░ other"),
-	}
-	var dailyPeak, weeklyPeak int64
-	for _, day := range r.Days {
-		dailyPeak = max(dailyPeak, day.Actual())
-	}
-	for _, week := range r.History {
-		weeklyPeak = max(weeklyPeak, week.Actual())
-	}
-	barWidth := max(3, min(25, m.width-30))
-	for _, day := range r.Days {
-		lines = append(lines, day.Date.Format("Mon")+"  "+workBar(day.WorkTotals, dailyPeak, barWidth)+
-			fmt.Sprintf("  %s  ·  %s planned", d(day.Actual()), d(day.Planned)))
-	}
-	if len(r.Quests) > 0 {
-		lines = append(lines, "", section("Hours by quest"))
-		for _, q := range r.Quests {
-			lines = append(lines, d(q.Seconds)+"  "+singleLine(q.Name))
-		}
-	}
-	lines = append(lines, "", section("Four weeks"))
-	for _, week := range r.History {
-		lines = append(lines, week.Start.Format("02 Jan")+"  "+workBar(week.WorkTotals, weeklyPeak, barWidth)+
-			fmt.Sprintf("  %s  ·  %s planned", d(week.Actual()), d(week.Planned)))
-	}
-	if len(r.Tasks) > 0 {
-		lines = append(lines, "", section("Tasks · estimate / actual this week"))
-		for _, task := range r.Tasks {
-			lines = append(lines, taskTimeLine(task))
-		}
-	}
-	return lines
 }
 
 func workBar(t domain.WorkTotals, peak int64, width int) string {
@@ -147,15 +105,9 @@ func taskTimeLine(task domain.TaskTime) string {
 		domain.SignedDuration(task.Actual-task.Estimate), task.ID, singleLine(task.Title))
 }
 
+// reportHeight leaves one line of the body for the scroll indicator.
 func (m model) reportHeight() int {
-	height := m.height - 9
-	if m.message != "" {
-		height--
-	}
-	if m.inputMode != inputNone {
-		height--
-	}
-	return max(1, height)
+	return max(1, m.bodyHeight()-1)
 }
 
 func (m model) reportMaxOffset() int {
@@ -174,7 +126,7 @@ func (m model) reportViewport(lines []string) string {
 		visible = append(visible, ansi.Truncate(line, max(1, m.width), "…"))
 	}
 	if len(lines) > height {
-		visible = append(visible, dim(fmt.Sprintf("  %d–%d / %d", first+1, last, len(lines))))
+		visible = append(visible, dim(fmt.Sprintf("  ↕ %d–%d / %d · j/k", first+1, last, len(lines))))
 	}
 	return strings.Join(visible, "\n")
 }

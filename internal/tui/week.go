@@ -14,7 +14,7 @@ import (
 )
 
 func (m model) dayHeading(day time.Time) string {
-	label := strings.ToUpper(day.Format("Mon 02"))
+	label := strings.ToUpper(localDate(day, "Mon 02"))
 	if m.isToday(day) {
 		label += " •"
 	}
@@ -49,9 +49,9 @@ func (m model) plan() string {
 				inbox = append(inbox, task)
 			}
 		}
-		heading := lipgloss.NewStyle().Foreground(muted).Bold(true).Render(fmt.Sprintf("INBOX %d", len(inbox)))
+		heading := lipgloss.NewStyle().Foreground(muted).Bold(true).Render(fmt.Sprintf(T("INBOX %d"), len(inbox)))
 		if m.planInbox {
-			heading = accent(fmt.Sprintf("INBOX %d", len(inbox)))
+			heading = accent(fmt.Sprintf(T("INBOX %d"), len(inbox)))
 		}
 		columns = append(columns, m.planColumn(heading, inbox, inboxWidth, height, limit, m.planInbox))
 	}
@@ -75,7 +75,7 @@ func (m model) plan() string {
 				open++
 			}
 		}
-		heading += dim(fmt.Sprintf("  ·  Inbox %d ", open)) + cyan("i")
+		heading += dim(fmt.Sprintf(T("  ·  Inbox %d "), open)) + cyan("i")
 	}
 	return heading + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top, columns...)
 }
@@ -292,7 +292,7 @@ func (m model) calendarSidebar(width, height int) string {
 		title := ansi.Truncate(singleLine(task.Title), max(1, inner-2-ansi.StringWidth(estimate)), "…")
 		return lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render("○") + " " + text(title) + dim(estimate)
 	}
-	lines := []string{section("Not yet planned"), dim(m.day.Format("Mon 02 Jan")), ""}
+	lines := []string{section(T("Not yet planned")), dim(localDate(m.day, "Mon 02 Jan")), ""}
 	unplanned := m.unplannedTasks(m.day)
 	var total int
 	for _, task := range unplanned {
@@ -301,13 +301,13 @@ func (m model) calendarSidebar(width, height int) string {
 	room := max(1, height-12)
 	for i, task := range unplanned {
 		if i == room {
-			lines = append(lines, dim(fmt.Sprintf("+%d more", len(unplanned)-room)))
+			lines = append(lines, dim(fmt.Sprintf(T("+%d more"), len(unplanned)-room)))
 			break
 		}
 		lines = append(lines, line(task))
 	}
 	if len(unplanned) == 0 {
-		lines = append(lines, dim("Everything is planned ✓"))
+		lines = append(lines, dim(T("Everything is planned ✓")))
 	} else if total > 0 {
 		lines = append(lines, dim("Σ "+domain.HumanDuration(int64(total)*60)))
 	}
@@ -317,23 +317,23 @@ func (m model) calendarSidebar(width, height int) string {
 			inbox++
 		}
 	}
-	lines = append(lines, "", section("Inbox")+dim(fmt.Sprintf("  %d open", inbox)), "",
-		cyan("n")+dim(" plans at "+minuteLabel(m.calendarMin)))
+	lines = append(lines, "", section("Inbox")+dim(fmt.Sprintf(T("  %d open"), inbox)), "",
+		cyan("n")+dim(T(" plans at ")+minuteLabel(m.calendarMin)))
 	return boxSized(strings.Join(lines, "\n"), width, height)
 }
 
 func (m model) calendarGrid(totalWidth int) string {
 	const gutter = 8
 	first, count, width := m.weekColumns(totalWidth-gutter, 15)
-	heading := m.weekHeading("CALENDAR")
+	heading := m.weekHeading(T("CALENDAR"))
 	if m.calendarDayView {
 		first, count, width = clockAt(m.day, 0), 1, max(10, totalWidth-gutter)
-		heading = accent("CALENDAR") + "  " + dim("Day view · "+m.day.Format("Monday, 02 January"))
+		heading = accent(T("CALENDAR")) + "  " + dim(T("Day view · ")+localDate(m.day, "Monday, 02 January"))
 	}
-	legend := lipgloss.NewStyle().Foreground(amber).Render("◇") + dim(" planned   ") +
-		lipgloss.NewStyle().Foreground(teal).Render("◆") + dim(" worked   ") +
-		lipgloss.NewStyle().Foreground(red).Render("!") + dim(" conflict   ") +
-		accent("━") + dim(" now") + dim(fmt.Sprintf("   ·   %d min per row", m.step()))
+	legend := lipgloss.NewStyle().Foreground(amber).Render("◇") + dim(T(" planned   ")) +
+		lipgloss.NewStyle().Foreground(teal).Render("◆") + dim(T(" worked   ")) +
+		lipgloss.NewStyle().Foreground(red).Render("!") + dim(T(" conflict   ")) +
+		accent("━") + dim(T(" now")) + dim(fmt.Sprintf(T("   ·   %d min per row"), m.step()))
 	out := heading + "\n" + legend + "\n" + strings.Repeat(" ", gutter)
 	for i := 0; i < count; i++ {
 		out += lipgloss.NewStyle().Width(width).Render(m.dayHeading(first.AddDate(0, 0, i)))
@@ -381,11 +381,11 @@ func (m model) calendarGrid(totalWidth int) string {
 		detail := m.itemColor(selected).Render("◇ ") + text(singleLine(selected.Title)) +
 			dim(fmt.Sprintf("  ·  %s–%s", selected.Start.In(loc).Format("15:04"), selected.End.In(loc).Format("15:04")))
 		if _, overlap := m.itemsInRange(m.day, m.calendarMin, step); overlap {
-			detail += "  " + warn("! conflict") + dim(" · o next block")
+			detail += "  " + warn(T("! conflict")) + dim(T(" · o next block"))
 		}
 		out += "  " + detail
 	} else {
-		out += dim("  " + m.day.Format("Mon 02 Jan") + " " + minuteLabel(m.calendarMin) + " · free · n plans a block here")
+		out += dim("  " + localDate(m.day, "Mon 02 Jan") + " " + minuteLabel(m.calendarMin) + T(" · free · n plans a block here"))
 	}
 	return out
 }

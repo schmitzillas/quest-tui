@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -84,36 +85,36 @@ func (m model) viewBindings() []binding {
 	case tabHome:
 		return append([]binding{{"i", "inbox", true}}, listBindings...)
 	case tabPlan:
-		label := "inbox column"
+		label := T("inbox column")
 		if m.planInbox {
-			label = "back to days"
+			label = T("back to days")
 		}
 		return append([]binding{{"h/l", "day", true}, {"i", label, true}}, listBindings...)
 	case tabCalendar:
-		view := "day view"
+		view := T("day view")
 		if m.calendarDayView {
-			view = "week view"
+			view = T("week view")
 		}
 		return []binding{
-			{"n", "plan block", true},
-			{"J/K", "move block", true},
+			{"n", T("plan block"), true},
+			{"J/K", T("move block"), true},
 			{"+/-", "length", true},
-			{"H/L", "block ±day", true},
+			{"H/L", T("block ±day"), true},
 			{"d", view, true},
 			{"z", "zoom", true},
-			{"e Enter", "edit block", true},
-			{"m", "move block to day", false},
-			{"Space", "task done", false},
-			{"a", "log work", true},
-			{"x", "delete block", true},
-			{"o", "next overlapping block", false},
+			{"e Enter", T("edit block"), true},
+			{"m", T("move block to day"), false},
+			{"Space", T("task done"), false},
+			{"a", T("log work"), true},
+			{"x", T("delete block"), true},
+			{"o", T("next overlapping block"), false},
 			{"j/k", "time", false},
 			{"h/l", "day", false},
 			{"[/]", "week", false},
 			{"u", "undo", true},
 		}
 	case tabFocus:
-		return []binding{{"p", "pause/resume", true}, {"Space", "save and complete", true}, {"s", "save and stop", true}, {"Esc", "home, timer keeps running", true}}
+		return []binding{{"p", "pause/resume", true}, {"Space", T("save and complete"), true}, {"s", T("save and stop"), true}, {"Esc", T("home, timer keeps running"), true}}
 	case tabQuests:
 		if m.questDetails {
 			return []binding{{"j/k", "scroll", true}, {"v Esc", "back", true}, {"e", "edit", true}}
@@ -124,7 +125,7 @@ func (m model) viewBindings() []binding {
 			{"j/k", "select", false}, {"h/l", "week", false}, {"u", "undo", true},
 		}
 	case tabReview:
-		return []binding{{"h/l", "week", true}, {"j/k", "scroll", true}, {"g", "weekly goal", true}, {"t", "this week", true}}
+		return []binding{{"h/l", "week", true}, {"j/k", "scroll", true}, {"g", T("weekly goal"), true}, {"t", T("this week"), true}}
 	}
 	return nil
 }
@@ -132,7 +133,7 @@ func (m model) viewBindings() []binding {
 func (m model) footerKeys() string {
 	var keys [][2]string
 	if m.form != nil {
-		keys = [][2]string{{"Tab", "next field"}, {"Ctrl+U", "clear"}, {"Enter", "save"}, {"Esc", "cancel"}}
+		keys = [][2]string{{"Tab", T("next field")}, {"Ctrl+U", "clear"}, {"Enter", "save"}, {"Esc", "cancel"}}
 		return m.keyHints(keys)
 	}
 	for _, b := range m.viewBindings() {
@@ -144,13 +145,13 @@ func (m model) footerKeys() string {
 }
 
 func (m model) helpLines() []string {
-	lines := []string{section(tabs[m.tab] + " keys")}
+	lines := []string{section(T(tabs[m.tab]) + T(" keys"))}
 	for _, b := range m.viewBindings() {
-		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(b.label))
+		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(T(b.label)))
 	}
-	lines = append(lines, "", section("Everywhere"))
+	lines = append(lines, "", section(T("Everywhere")))
 	for _, b := range globalBindings {
-		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(b.label))
+		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(T(b.label)))
 	}
 	return lines
 }
@@ -159,7 +160,7 @@ func (m model) helpView() string {
 	lines := m.helpLines()
 	count := max(1, m.bodyHeight()-2)
 	start := min(m.helpOffset, max(0, len(lines)-count))
-	return accent("KEYBOARD SHORTCUTS") + "\n\n" + strings.Join(lines[start:min(start+count, len(lines))], "\n")
+	return accent(T("KEYBOARD SHORTCUTS")) + "\n\n" + strings.Join(lines[start:min(start+count, len(lines))], "\n")
 }
 
 func (m *model) startInput(kind inputKind, value, hint string) {
@@ -170,7 +171,7 @@ func (m *model) startInput(kind inputKind, value, hint string) {
 func (m *model) handleInput(key string) {
 	switch key {
 	case "esc":
-		m.inputMode, m.input, m.message = inputNone, "", "Cancelled"
+		m.inputMode, m.input, m.message = inputNone, "", T("Cancelled")
 	case "enter":
 		m.submitInput()
 	case "backspace":
@@ -192,7 +193,7 @@ func (m *model) submitInput() {
 	mode := m.inputMode
 	m.inputMode, m.input = inputNone, ""
 	var err error
-	message := "Saved"
+	message := T("Saved")
 	switch mode {
 	case inputTask:
 		day := m.day.Format(service.DayLayout)
@@ -201,8 +202,8 @@ func (m *model) submitInput() {
 		}
 		var id int64
 		if id, err = m.svc.QuickAdd(raw, day); err == nil {
-			m.pushUndo("new task", func() error { _, err := m.db.DeleteTaskRestorable(id); return err })
-			message = "Added · u undo"
+			m.pushUndo(T("new task"), func() error { _, err := m.db.DeleteTaskRestorable(id); return err })
+			message = T("Added · u undo")
 		}
 	case inputQuest:
 		if raw != "" {
@@ -218,14 +219,14 @@ func (m *model) submitInput() {
 		var minutes int64
 		minutes, err = service.ParseMinutes(raw)
 		if err == nil && minutes <= 0 {
-			err = fmt.Errorf("enter more than zero minutes")
+			err = errors.New(T("enter more than zero minutes"))
 		}
 		if err == nil {
 			err = m.db.LogTime(m.editTaskID, int(minutes))
 		}
 	}
 	if err != nil {
-		m.message = err.Error()
+		m.message = errText(err)
 		m.inputMode, m.input = mode, raw
 	} else {
 		m.message = message
@@ -389,12 +390,12 @@ func (m *model) listKey(key string) {
 	case "a":
 		if t, ok := m.selected(); ok {
 			m.editTaskID = t.ID
-			m.startInput(inputLog, "", fmt.Sprintf("Minutes worked on %s, e.g. 45 or 1h30m", singleLine(t.Title)))
+			m.startInput(inputLog, "", fmt.Sprintf(T("Minutes worked on %s, e.g. 45 or 1h30m"), singleLine(t.Title)))
 		}
 	case "r":
 		if t, ok := m.selected(); ok {
 			m.editTaskID = t.ID
-			m.startInput(inputRepeat, "", "daily / weekdays / weekly / monthly / off")
+			m.startInput(inputRepeat, "", T("daily / weekdays / weekly / monthly / off"))
 		}
 	case "x":
 		if t, ok := m.selected(); ok {
@@ -445,7 +446,7 @@ func (m *model) calendarKey(key string) {
 		if block, ok := m.selectedCalendarBlock(); ok {
 			m.mover = &moveState{task: domain.Task{ID: block.TaskID, Title: block.Title}, target: block.Start.In(m.day.Location()), block: &block}
 		} else {
-			m.message = "No planned block here"
+			m.message = T("No planned block here")
 		}
 	case "space":
 		if t, ok := m.selected(); ok {
@@ -531,7 +532,7 @@ func (m *model) reviewKey(key string) {
 		m.day = m.day.AddDate(0, 0, 7)
 	case "g":
 		if m.reviewErr == nil {
-			m.startInput(inputGoal, "", "Enter whole minutes or a duration such as 20h")
+			m.startInput(inputGoal, "", T("Enter whole minutes or a duration such as 20h"))
 		}
 	}
 }
