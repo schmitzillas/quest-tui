@@ -333,6 +333,7 @@ func (m model) View() tea.View {
 	content := m.zones.scan(m.fitView(nav, body, footer))
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.WindowTitle = "Mission"
 	if !m.mouseOff {
 		v.MouseMode = tea.MouseModeCellMotion
 	}

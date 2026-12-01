@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10262D"/>
+      <stop offset="0.62" stop-color="#0A1418"/>
+      <stop offset="1" stop-color="#050A0C"/>
+    </linearGradient>
+    <radialGradient id="haze" cx="128" cy="116" r="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF8A3D" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#FF8A3D" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FF8A3D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB454"/>
+      <stop offset="1" stop-color="#FF6A2B"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A3D"/>
+      <stop offset="1" stop-color="#2CE5D9"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="8" y="8" width="240" height="240" rx="54"/>
+    </clipPath>
+    <!-- Horizon cuts through the lower half of the sun, synthwave style. -->
+    <mask id="slices">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="0" y="146" width="256" height="4" fill="#000"/>
+      <rect x="0" y="158" width="256" height="5" fill="#000"/>
+      <rect x="0" y="171" width="256" height="6" fill="#000"/>
+    </mask>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect x="8" y="8" width="240" height="240" fill="url(#night)"/>
+    <circle cx="128" cy="116" r="104" fill="url(#haze)"/>
+
+    <!-- The ◉ of the app name: ring and core. -->
+    <g mask="url(#slices)">
+      <circle cx="128" cy="116" r="62" fill="none" stroke="url(#sun)" stroke-width="12"/>
+      <circle cx="128" cy="116" r="27" fill="url(#sun)"/>
+    </g>
+
+    <!-- Teal grid horizon fading into the dark. -->
+    <g stroke="#2CE5D9" stroke-linecap="round">
+      <line x1="8" y1="188" x2="248" y2="188" stroke-width="3.5" opacity="0.95"/>
+      <line x1="8" y1="201" x2="248" y2="201" stroke-width="3" opacity="0.7"/>
+      <line x1="8" y1="216" x2="248" y2="216" stroke-width="2.5" opacity="0.45"/>
+      <line x1="8" y1="233" x2="248" y2="233" stroke-width="2" opacity="0.25"/>
+      <g stroke-width="2" opacity="0.35">
+        <line x1="128" y1="188" x2="128" y2="248"/>
+        <line x1="98" y1="188" x2="58" y2="248"/>
+        <line x1="158" y1="188" x2="198" y2="248"/>
+        <line x1="68" y1="188" x2="-12" y2="248"/>
+        <line x1="188" y1="188" x2="268" y2="248"/>
+      </g>
+    </g>
+  </g>
+
+  <rect x="10" y="10" width="236" height="236" rx="52" fill="none" stroke="url(#rim)" stroke-width="4" opacity="0.9"/>
+</svg>

@@ -18,6 +18,14 @@ go build -o quest ./cmd/quest
 
 `go run ./cmd/quest` also works. Data is stored under `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%AppData%` on Windows. The file is `quest-tui/quest.db` in each location. Override the path with `QUEST_DB=/path/quest.db` or `quest --db /path/quest.db`.
 
+### App launcher and icon (Linux)
+
+```sh
+make install-desktop   # installs ~/.local/bin/quest, the Mission icon and a launcher
+```
+
+The launcher opens your default terminal (`xdg-terminal-exec`) with the app ID `org.omarchy.mission`, so app launchers, window switchers and taskbars show the Mission icon (`assets/mission.svg`) instead of the terminal's, and the window is titled "Mission". On Omarchy, find it with Super+Space. `make uninstall-desktop` removes it.
+
 ## Quick start
 
 ```sh
