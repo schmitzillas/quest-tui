@@ -40,7 +40,7 @@ go build -o quest ./cmd/quest
 
 ### TUI keys
 
-`1`–`6` views, `j/k` selection, `h/l` previous/next day, `i` inbox, `n` quick add (new quest in Quests), `e` or `Enter` edit, `Space` complete/reopen task or complete quest, `p` plan, `m` move, `f` start focus, `s` stop focus, `a` log minutes, `x` delete with confirmation, `/` or `Ctrl+K` global search, `:` command palette, `?` help, `q` quit.
+`1`–`6` views, `j/k` selection, `h/l` previous/next day, `i` inbox, `n` quick add (new quest in Quests), `e` or `Enter` edit, `Space` complete/reopen task or complete quest, `p` move to the shown day, `m` move with day picker, `f` start focus, `s` stop focus, `a` log minutes, `x` delete with confirmation, `/` or `Ctrl+K` global search, `:` command palette, `?` help, `q` quit.
 
 A running focus timer is shown in the top bar of every view. Status messages disappear after a few seconds. The timeline and calendar open on working hours (07:00–20:00). Long blocks are labelled once and continue as a bar. Work booked during a planned block does not count as a conflict, only overlapping planned blocks do. Quests that keep the default color get distinct colors from the neon theme (orange, teal, amber and more). Set your own with `quest quest edit 1 --color "#4FA3FF"`.
 
@@ -53,7 +53,8 @@ CLI `quest add "Task"` saves to the inbox by default. Supply `--date tomorrow` a
 ### Plan and Calendar
 
 - **Plan (`2`)**: `h/l` selects a day, `[/]` moves by week, `j/k` selects a task, `J/K` changes its order, `m` moves it, and `r` configures recurrence. `i` opens the inbox.
-- **Calendar (`3`)**: `h/l` selects a day, `j/k` selects a half-hour slot, and `[/]` moves by week. `n` creates a block for a task ID. `e` edits it, `m` opens its start time for changes, `o` cycles planned blocks in the same slot, `x` removes a block with confirmation, and `a` books actual work for an explicit time interval.
+- **Calendar (`3`)**: `h/l` selects a day, `j/k` selects a row, and `[/]` moves by week. `z` switches between 30, 60 and 15 minutes per row. `n` opens a task list (unplanned tasks of the day first, then planned ones, the inbox and other days). Type to filter, `Enter` plans a block at the cursor with the task's estimate, or one row without an estimate. An inbox task planned this way moves to that day. `J/K` moves the selected block by one row, `+/-` changes its length and `H/L` moves it by a day. `e` edits it in a form, `o` cycles planned blocks in the same row, `x` removes a block with confirmation, and `a` picks a task and books actual work.
+- **Moving tasks**: `m` (tomorrow) or `p` (shown day) opens a day picker in the status bar. `h/l` and `[/]` change the day, `t` today, `T` tomorrow, `w` next Monday, `i` inbox, `Enter` confirms. `a` on Home asks for minutes, e.g. `45` or `1h30m`.
 - Calendar intervals accept local `YYYY-MM-DD HH:MM` or RFC3339 with a UTC offset. Use the latter for repeated wall-clock times at the end of daylight saving time. A calendar block and the task's list date are independent.
 - Recurrence accepts `daily`, `weekdays`, `weekly`, `monthly` and `off`. Monthly rules keep their original day and use the month's last day when necessary. Instances materialize through the displayed week or requested CLI date. Turning recurrence off preserves existing instances.
 

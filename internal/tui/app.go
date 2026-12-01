@@ -52,7 +52,10 @@ type model struct {
 	weekGoalSeconds int64
 	calendarItems   []domain.CalendarItem
 	calendarErr     error
-	calendarSlot    int
+	calendarMin     int // cursor row start, minutes after midnight
+	calendarStep    int // minutes per calendar row (zoom)
+	picker          *pickerState
+	mover           *moveState
 	calendarOverlap int
 	focusTitle      string
 	shownMessage    string
@@ -66,7 +69,7 @@ type tickMsg time.Time
 
 func tick() tea.Cmd { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }) }
 func Run(db *storage.DB) error {
-	m := model{db: db, svc: service.Service{DB: db}, day: time.Now(), now: time.Now(), width: 100, height: 32, calendarSlot: time.Now().Hour()*2 + time.Now().Minute()/30}
+	m := model{db: db, svc: service.Service{DB: db}, day: time.Now(), now: time.Now(), width: 100, height: 32, calendarStep: 30, calendarMin: (time.Now().Hour()*60 + time.Now().Minute()) / 30 * 30}
 	if err := m.load(); err != nil {
 		return err
 	}
@@ -171,6 +174,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.palette != nil {
 			m.palette.query += singleLine(msg.Content)
 			m.palette.index = 0
+		} else if m.picker != nil {
+			m.picker.query += singleLine(msg.Content)
+			m.picker.index = 0
 		} else if m.form != nil {
 			m.form.insert(singleLine(msg.Content))
 		} else if m.inputMode != "" {
@@ -180,6 +186,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		key := msg.String()
 		if m.palette != nil {
 			return m.updatePalette(msg)
+		}
+		if m.picker != nil {
+			return m.updatePicker(msg)
+		}
+		if m.mover != nil {
+			return m.updateMover(msg)
 		}
 		if m.helpOpen {
 			switch key {
@@ -240,7 +252,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			if m.tab == 2 {
-				m.calendarSlot = min(47, m.calendarSlot+1)
+				m.calendarMin = min(24*60-m.step(), m.calendarMin+m.step())
 				m.calendarOverlap = 0
 				break
 			}
@@ -257,7 +269,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			if m.tab == 2 {
-				m.calendarSlot = max(0, m.calendarSlot-1)
+				m.calendarMin = max(0, m.calendarMin-m.step())
 				m.calendarOverlap = 0
 				break
 			}
@@ -278,21 +290,45 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.day = m.day.AddDate(0, 0, delta)
 			m.selection = 0
 		case "J", "K":
+			if m.tab == 2 {
+				delta := m.step()
+				if key == "K" {
+					delta = -delta
+				}
+				m.shiftBlock(delta, false)
+				break
+			}
 			m.reorder(key)
+		case "H", "L":
+			if m.tab == 2 {
+				delta := 24 * 60
+				if key == "H" {
+					delta = -delta
+				}
+				m.shiftBlock(delta, false)
+			}
+		case "+", "=", "-":
+			if m.tab == 2 {
+				delta := m.step()
+				if key == "-" {
+					delta = -delta
+				}
+				m.shiftBlock(delta, true)
+			}
 		case "o":
 			if m.tab == 2 {
 				m.calendarOverlap++
 			}
 		case "t":
 			m.day = time.Now()
-			m.calendarSlot = m.day.Hour()*2 + m.day.Minute()/30
+			m.calendarMin = (m.day.Hour()*60 + m.day.Minute()) / m.step() * m.step()
 			m.calendarOverlap, m.selection = 0, 0
 		case "i":
 			m.inbox = m.tab != 0 || !m.inbox
 			m.tab, m.selection = 0, 0
 		case "n":
 			if m.tab == 2 {
-				m.beginCalendarForm("block", false)
+				m.openPicker("block")
 				break
 			}
 			m.inputMode = "task"
@@ -314,10 +350,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.tab == 2 {
 				break
 			}
-			if t, ok := m.selected(); ok {
-				m.inputMode = "move"
-				m.input = fmt.Sprintf("%d %s", t.ID, m.day.Format(service.DayLayout))
-			}
+			m.beginMove(m.day)
 		case "N":
 			m.inputMode = "quest"
 			m.input = ""
@@ -360,6 +393,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.reportOffset = 0
 			}
 		case "z":
+			if m.tab == 2 {
+				m.cycleZoom()
+			}
 			if m.tab == 4 && m.selection < len(m.quests) {
 				action := "archive"
 				if m.quests[m.selection].ArchivedAt != "" {
@@ -396,12 +432,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.changeFocus(domain.FocusStop)
 		case "a":
 			if m.tab == 2 {
-				m.beginCalendarForm("actual", false)
+				m.openPicker("actual")
 				break
 			}
 			if t, ok := m.selected(); ok {
-				m.inputMode = "log"
-				m.input = fmt.Sprintf("%d ", t.ID)
+				m.inputMode, m.input, m.editTaskID = "log", "", t.ID
+				m.message = fmt.Sprintf("Minutes worked on %s, e.g. 45 or 1h30m", singleLine(t.Title))
 			}
 		case "m":
 			if m.tab == 2 {
@@ -412,10 +448,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				break
 			}
-			if t, ok := m.selected(); ok {
-				m.inputMode = "move"
-				m.input = fmt.Sprintf("%d %s", t.ID, m.day.AddDate(0, 0, 1).Format("2006-01-02"))
-			}
+			m.beginMove(m.day.AddDate(0, 0, 1))
 		case "r":
 			if t, ok := m.selected(); ok && (m.tab == 0 || m.tab == 1) {
 				m.inputMode = "repeat"
@@ -487,13 +520,13 @@ func (m *model) submitInput() {
 			}
 		}
 	case "log":
-		var id int64
-		var minutes int
-		_, e := fmt.Sscanf(raw, "%d %d", &id, &minutes)
-		if e != nil {
-			err = e
-		} else {
-			err = m.db.LogTime(id, minutes)
+		var minutes int64
+		minutes, err = service.ParseMinutes(raw)
+		if err == nil && minutes <= 0 {
+			err = fmt.Errorf("enter more than zero minutes")
+		}
+		if err == nil {
+			err = m.db.LogTime(m.editTaskID, int(minutes))
 		}
 	case "move":
 		var id int64
@@ -581,6 +614,10 @@ func (m model) View() tea.View {
 		footer = accent("  "+strings.ToUpper(m.inputMode)+" › ") + text(m.input+"█") + dim("   Enter save · Esc cancel") + "\n" + footer
 	}
 	switch {
+	case m.picker != nil:
+		body, footer = m.pickerView(), m.keyHints([][2]string{{"type", "filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "cancel"}})
+	case m.mover != nil:
+		footer = m.moverPrompt() + "\n" + m.keyHints([][2]string{{"h/l", "day"}, {"[/]", "week"}, {"t", "today"}, {"T", "tomorrow"}, {"w", "next week"}, {"i", "inbox"}, {"Enter", "move"}, {"Esc", "cancel"}})
 	case m.palette != nil:
 		body, footer = m.paletteView(), m.keyHints([][2]string{{"↑/↓", "select"}, {"Enter", "open"}, {"Esc", "close"}})
 	case m.helpOpen:
@@ -656,7 +693,7 @@ func (m model) footerKeys() string {
 	case 1:
 		keys = [][2]string{{"h/l", "day"}, {"[/]", "week"}, {"n", "add"}, {"J/K", "reorder"}, {"m", "move"}, {"r", "repeat"}, {"i", "inbox"}, {"?", "help"}}
 	case 2:
-		keys = [][2]string{{"h/l", "day"}, {"j/k", "time"}, {"n", "block"}, {"e", "edit"}, {"o", "next overlap"}, {"a", "log"}, {"x", "delete"}, {"[/]", "week"}, {"t", "now"}, {"?", "help"}}
+		keys = [][2]string{{"n", "plan"}, {"J/K", "move"}, {"+/-", "length"}, {"H/L", "day"}, {"z", "zoom"}, {"e", "edit"}, {"a", "log"}, {"x", "delete"}, {"o", "next overlap"}, {"t", "now"}, {"?", "help"}}
 	case 3:
 		keys = [][2]string{{"p", "pause/resume"}, {"s", "stop"}, {"Space", "complete"}, {"Esc", "home"}, {"q", "quit"}}
 	case 4:

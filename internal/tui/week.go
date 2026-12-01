@@ -95,7 +95,7 @@ func (p cellPainter) paint(fg color.Color, bold bool, s string) string {
 	return style.Render(s)
 }
 
-func (m model) calendarCell(day time.Time, slot, width int, cursor bool) string {
+func (m model) calendarCell(day time.Time, minute, width int, cursor bool) string {
 	date := day.Format(service.DayLayout)
 	selectedDay := date == m.day.Format(service.DayLayout)
 	painter := cellPainter{}
@@ -105,7 +105,7 @@ func (m model) calendarCell(day time.Time, slot, width int, cursor bool) string 
 	case selectedDay:
 		painter.bg = columnBG
 	}
-	items, overlap := m.itemsInSlot(day, slot)
+	items, overlap := m.itemsInRange(day, minute, m.step())
 	// Planned blocks first; the block chosen with o leads in the cursor cell.
 	slices.SortStableFunc(items, func(a, b domain.CalendarItem) int {
 		switch {
@@ -123,7 +123,8 @@ func (m model) calendarCell(day time.Time, slot, width int, cursor bool) string 
 			}
 		}
 	}
-	nowSlot := m.isToday(day) && slot == m.now.Hour()*2+m.now.Minute()/30
+	nowMinute := m.now.Hour()*60 + m.now.Minute()
+	nowSlot := m.isToday(day) && nowMinute >= minute && nowMinute < minute+m.step()
 
 	var out strings.Builder
 	used := 0
@@ -142,7 +143,7 @@ func (m model) calendarCell(day time.Time, slot, width int, cursor bool) string 
 		item := items[0]
 		fg := m.itemColor(item).GetForeground()
 		start := item.Start.In(day.Location())
-		slotStart := time.Date(day.Year(), day.Month(), day.Day(), slot/2, slot%2*30, 0, 0, day.Location())
+		slotStart := clockAt(day, minute)
 		more := ""
 		if len(items) > 1 {
 			more = fmt.Sprintf(" +%d", len(items)-1)
@@ -181,35 +182,46 @@ func (m model) calendar() string {
 	legend := lipgloss.NewStyle().Foreground(amber).Render("◇") + dim(" planned   ") +
 		lipgloss.NewStyle().Foreground(teal).Render("◆") + dim(" worked   ") +
 		lipgloss.NewStyle().Foreground(red).Render("!") + dim(" conflict   ") +
-		accent("━") + dim(" now")
+		accent("━") + dim(" now") + dim(fmt.Sprintf("   ·   %d min per row (z)", m.step()))
 	out := m.weekHeading("CALENDAR") + "\n" + legend + "\n" + strings.Repeat(" ", gutter)
 	for i := 0; i < count; i++ {
 		out += lipgloss.NewStyle().Width(width).Render(m.dayHeading(first.AddDate(0, 0, i)))
 	}
 	out += "\n"
-	rows := min(48, max(1, m.bodyHeight()-5))
-	start := max(0, min(48-rows, m.calendarSlot-rows/2))
-	date := m.day.Format(service.DayLayout)
-	nowSlot := -1
-	if !m.now.Before(first) && m.now.Before(first.AddDate(0, 0, count)) {
-		nowSlot = m.now.Hour()*2 + m.now.Minute()/30
+	step := m.step()
+	total := 24 * 60 / step
+	rows := min(total, max(1, m.bodyHeight()-5))
+	cursorRow := m.calendarMin / step
+	// Open on the working day and scroll only as far as the cursor needs.
+	start := min(workdayStart*60/step, total-rows)
+	switch {
+	case cursorRow < start:
+		start = cursorRow
+	case cursorRow >= start+rows:
+		start = cursorRow - rows + 1
 	}
-	for slot := start; slot < start+rows; slot++ {
-		stamp := slotLabel(slot)
+	date := m.day.Format(service.DayLayout)
+	nowRow := -1
+	if !m.now.Before(first) && m.now.Before(first.AddDate(0, 0, count)) {
+		nowRow = (m.now.Hour()*60 + m.now.Minute()) / step
+	}
+	for row := start; row < start+rows; row++ {
+		minute := row * step
+		stamp := minuteLabel(minute)
 		switch {
-		case slot == m.calendarSlot:
+		case row == cursorRow:
 			out += accent(stamp + " ▸ ")
-		case slot == nowSlot:
+		case row == nowRow:
 			out += accent(stamp) + accent(" ━ ")
-		case slot%2 == 0:
+		case minute%60 == 0:
 			out += text(stamp) + dim(" │ ")
 		default:
 			out += dim(stamp + " ┊ ")
 		}
 		for i := 0; i < count; i++ {
 			day := first.AddDate(0, 0, i)
-			cursor := day.Format(service.DayLayout) == date && slot == m.calendarSlot
-			out += m.calendarCell(day, slot, width, cursor)
+			cursor := day.Format(service.DayLayout) == date && row == cursorRow
+			out += m.calendarCell(day, minute, width, cursor)
 		}
 		out += "\n"
 	}
@@ -217,12 +229,12 @@ func (m model) calendar() string {
 		loc := m.day.Location()
 		detail := m.itemColor(selected).Render("◇ ") + text(singleLine(selected.Title)) +
 			dim(fmt.Sprintf("  ·  %s–%s  ·  task #%d", selected.Start.In(loc).Format("15:04"), selected.End.In(loc).Format("15:04"), selected.TaskID))
-		if _, overlap := m.itemsInSlot(m.day, m.calendarSlot); overlap {
+		if _, overlap := m.itemsInRange(m.day, m.calendarMin, step); overlap {
 			detail += "  " + warn("! conflict") + dim(" · o next block")
 		}
 		out += "  " + detail
 	} else {
-		out += dim("  " + m.day.Format("Mon 02 Jan") + " " + slotLabel(m.calendarSlot) + " · free · n to plan a block")
+		out += dim("  " + m.day.Format("Mon 02 Jan") + " " + minuteLabel(m.calendarMin) + " · free · n plans a block here")
 	}
 	return out
 }

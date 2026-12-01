@@ -31,6 +31,9 @@ func (m model) bodyHeight() int {
 	if m.inputMode != "" {
 		foot++
 	}
+	if m.mover != nil {
+		foot += 2
+	}
 	return max(1, m.height-head-foot)
 }
 

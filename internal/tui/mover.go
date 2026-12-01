@@ -1,0 +1,105 @@
+package tui
+
+import (
+	"fmt"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/schmitzillas/quest-tui/internal/domain"
+	"github.com/schmitzillas/quest-tui/internal/service"
+)
+
+// moveState picks a task's new day with the keyboard instead of typing a date.
+type moveState struct {
+	task   domain.Task
+	target time.Time
+	inbox  bool
+}
+
+func (m *model) beginMove(target time.Time) {
+	task, ok := m.selected()
+	if !ok {
+		return
+	}
+	m.mover = &moveState{task: task, target: target}
+	m.message = ""
+}
+
+func (m model) updateMover(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	mv := m.mover
+	today := time.Now()
+	switch msg.String() {
+	case "esc", "q":
+		m.mover = nil
+		m.message = "Cancelled"
+	case "h", "left":
+		mv.target, mv.inbox = mv.target.AddDate(0, 0, -1), false
+	case "l", "right":
+		mv.target, mv.inbox = mv.target.AddDate(0, 0, 1), false
+	case "[":
+		mv.target, mv.inbox = mv.target.AddDate(0, 0, -7), false
+	case "]":
+		mv.target, mv.inbox = mv.target.AddDate(0, 0, 7), false
+	case "t":
+		mv.target, mv.inbox = today, false
+	case "T":
+		mv.target, mv.inbox = today.AddDate(0, 0, 1), false
+	case "w":
+		// Next Monday.
+		mv.target, mv.inbox = domain.WeekStart(today).AddDate(0, 0, 7), false
+	case "i":
+		mv.inbox = true
+	case "enter", "m", "p":
+		day := mv.target.Format(service.DayLayout)
+		if mv.inbox {
+			day = ""
+		}
+		m.mover = nil
+		if err := m.svc.MoveTask(mv.task.ID, day); err != nil {
+			m.message = err.Error()
+			break
+		}
+		m.message = "Moved to " + m.moveLabel(mv)
+		m.refresh()
+	}
+	return m, nil
+}
+
+func (m model) moveLabel(mv *moveState) string {
+	if mv.inbox {
+		return "Inbox"
+	}
+	label := mv.target.Format("Mon 02 Jan")
+	switch mv.target.Format(service.DayLayout) {
+	case m.now.Format(service.DayLayout):
+		label += " (today)"
+	case m.now.AddDate(0, 0, 1).Format(service.DayLayout):
+		label += " (tomorrow)"
+	}
+	return label
+}
+
+// moverPrompt is the status-bar line while a move is pending.
+func (m model) moverPrompt() string {
+	mv := m.mover
+	strip := ""
+	start := domain.WeekStart(mv.target)
+	for i := 0; i < 7; i++ {
+		day := start.AddDate(0, 0, i)
+		label := day.Format("Mon 02")
+		switch {
+		case !mv.inbox && day.Format(service.DayLayout) == mv.target.Format(service.DayLayout):
+			strip += activeTab(label) + " "
+		case m.isToday(day):
+			strip += cyan(" "+label+" ") + " "
+		default:
+			strip += dim(" "+label+" ") + " "
+		}
+	}
+	inbox := dim(" Inbox ")
+	if mv.inbox {
+		inbox = activeTab("Inbox")
+	}
+	return fmt.Sprintf("  %s %s → %s\n  %s %s",
+		accent("MOVE"), text(singleLine(mv.task.Title)), accent(m.moveLabel(mv)), strip, inbox)
+}

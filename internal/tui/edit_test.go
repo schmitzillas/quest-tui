@@ -64,7 +64,7 @@ func TestCalendarBlockCreationFromKeyboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := model{db: db, svc: svc, day: day, now: day, tab: 2, calendarSlot: 18}
+	m := model{db: db, svc: svc, day: day, now: day, tab: 2, calendarMin: 540}
 	if err := m.load(); err != nil {
 		t.Fatal(err)
 	}

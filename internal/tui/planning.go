@@ -80,18 +80,41 @@ func (m *model) loadCalendar() {
 	}
 }
 
-func slotLabel(slot int) string {
-	return fmt.Sprintf("%02d:%02d", slot/2, slot%2*30)
+// Calendar zoom levels in minutes per row; 30 is the default.
+var calendarSteps = []int{30, 60, 15}
+
+func (m model) step() int {
+	if m.calendarStep <= 0 {
+		return 30
+	}
+	return m.calendarStep
+}
+
+func minuteLabel(minute int) string {
+	return fmt.Sprintf("%02d:%02d", minute/60%24, minute%60)
+}
+
+// clockAt is the wall-clock instant minute minutes after midnight on day.
+func clockAt(day time.Time, minute int) time.Time {
+	year, month, date := day.Date()
+	return time.Date(year, month, date, minute/60, minute%60, 0, 0, day.Location())
 }
 
 func (m model) itemsInSlot(day time.Time, slot int) ([]domain.CalendarItem, bool) {
+	return m.itemsInRange(day, slot*30, 30)
+}
+
+// itemsInRange returns items overlapping the wall-clock rows [from, from+length) minutes on day.
+// Rows are matched by wall-clock time, so repeated hours at a DST change are both included.
+func (m model) itemsInRange(day time.Time, from, length int) ([]domain.CalendarItem, bool) {
 	year, month, date := day.Date()
 	start := time.Date(year, month, date, 0, 0, 0, 0, day.Location())
 	end := start.AddDate(0, 0, 1)
 	var intervals [][2]time.Time
-	for candidate := start; candidate.Before(end); candidate = candidate.Add(30 * time.Minute) {
-		if candidate.Hour()*2+candidate.Minute()/30 == slot {
-			intervals = append(intervals, [2]time.Time{candidate, candidate.Add(30 * time.Minute)})
+	for candidate := start; candidate.Before(end); candidate = candidate.Add(15 * time.Minute) {
+		minute := candidate.Hour()*60 + candidate.Minute()
+		if minute >= from && minute < from+length {
+			intervals = append(intervals, [2]time.Time{candidate, candidate.Add(15 * time.Minute)})
 		}
 	}
 
@@ -134,7 +157,7 @@ func latestTime(first, second, third time.Time) time.Time {
 
 func (m model) selectedCalendarBlock() (domain.CalendarItem, bool) {
 	var planned []domain.CalendarItem
-	items, _ := m.itemsInSlot(m.day, m.calendarSlot)
+	items, _ := m.itemsInRange(m.day, m.calendarMin, m.step())
 	for _, item := range items {
 		if !item.Actual {
 			planned = append(planned, item)
@@ -146,13 +169,19 @@ func (m model) selectedCalendarBlock() (domain.CalendarItem, bool) {
 	return planned[m.calendarOverlap%len(planned)], true
 }
 
-func (m *model) beginCalendarForm(kind string, edit bool) {
-	date := m.day.Format(service.DayLayout)
-	start := date + " " + slotLabel(m.calendarSlot)
-	end := date + " " + slotLabel(m.calendarSlot+1)
-	if m.calendarSlot == 47 {
-		end = m.day.AddDate(0, 0, 1).Format(service.DayLayout) + " 00:00"
+// formatInstant prefers readable local time and falls back to RFC3339 when ambiguous.
+func formatInstant(t time.Time, loc *time.Location) string {
+	local := t.In(loc).Format(service.ClockLayout)
+	if parsed, err := service.ParseInstant(local, loc); err == nil && parsed.Equal(t) {
+		return local
 	}
+	return t.In(loc).Format(time.RFC3339)
+}
+
+func (m *model) beginCalendarForm(kind string, edit bool) {
+	loc := m.day.Location()
+	start := formatInstant(clockAt(m.day, m.calendarMin), loc)
+	end := formatInstant(clockAt(m.day, m.calendarMin+m.step()), loc)
 	var taskID string
 	var blockID int64
 	item, ok := m.selectedCalendarBlock()
@@ -161,15 +190,77 @@ func (m *model) beginCalendarForm(kind string, edit bool) {
 	}
 	if edit {
 		if !ok {
-			m.message = "No planned block in this slot"
+			m.message = "No planned block here · n plans one"
 			return
 		}
 		blockID = item.ID
-		start = item.Start.In(m.day.Location()).Format(time.RFC3339)
-		end = item.End.In(m.day.Location()).Format(time.RFC3339)
+		start, end = formatInstant(item.Start, loc), formatInstant(item.End, loc)
 	}
 	m.form = &editForm{kind: kind, blockID: blockID, fields: []editField{
 		{"Task ID", taskID}, {"Start", start}, {"End", end},
 	}, cursor: len(taskID)}
 	m.message = ""
+}
+
+// shiftBlock moves (delta to start and end) or resizes (delta to end only) the selected block.
+func (m *model) shiftBlock(minutes int, resize bool) {
+	item, ok := m.selectedCalendarBlock()
+	if !ok {
+		m.message = "No planned block here"
+		return
+	}
+	delta := time.Duration(minutes) * time.Minute
+	block := item.TimeBlock
+	block.End = block.End.Add(delta)
+	if !resize {
+		block.Start = block.Start.Add(delta)
+	}
+	if !block.End.After(block.Start) {
+		m.message = "A block needs at least a few minutes"
+		return
+	}
+	id, err := m.db.SaveBlock(block)
+	if err != nil {
+		m.message = err.Error()
+		return
+	}
+	loc := m.day.Location()
+	m.message = fmt.Sprintf("%s  %s–%s", singleLine(item.Title), block.Start.In(loc).Format("15:04"), block.End.In(loc).Format("15:04"))
+	if !resize {
+		// Keep the cursor on the block, also when it crosses midnight.
+		start := block.Start.In(loc)
+		m.day = start
+		m.calendarMin = (start.Hour()*60 + start.Minute()) / m.step() * m.step()
+	}
+	m.refresh()
+	m.selectBlock(id)
+}
+
+// selectBlock points the overlap index at block id in the cursor row.
+func (m *model) selectBlock(id int64) {
+	items, _ := m.itemsInRange(m.day, m.calendarMin, m.step())
+	index := 0
+	for _, item := range items {
+		if item.Actual {
+			continue
+		}
+		if item.ID == id {
+			m.calendarOverlap = index
+			return
+		}
+		index++
+	}
+}
+
+func (m *model) cycleZoom() {
+	current := 0
+	for i, step := range calendarSteps {
+		if step == m.step() {
+			current = i
+		}
+	}
+	m.calendarStep = calendarSteps[(current+1)%len(calendarSteps)]
+	m.calendarMin = m.calendarMin / m.calendarStep * m.calendarStep
+	m.calendarOverlap = 0
+	m.message = fmt.Sprintf("Zoom: %d minutes per row", m.calendarStep)
 }
