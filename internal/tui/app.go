@@ -28,6 +28,7 @@ type model struct {
 	quests          []domain.Quest
 	selection       int
 	inputMode       inputKind
+	longEntries     []domain.WorkEntry // review: booked entries worth checking
 	editTaskID      int64
 	input           string
 	inbox           bool
@@ -161,6 +162,17 @@ func (m *model) loadReview() {
 		return
 	}
 	m.weeklyReview, m.reviewErr = m.svc.Review(m.day)
+	m.longEntries = nil
+	from := domain.WeekStart(m.day)
+	entries, err := m.db.WorkEntries(from, from.AddDate(0, 0, 7))
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if time.Duration(entry.Seconds)*time.Second > domain.SuspiciousWork {
+			m.longEntries = append(m.longEntries, entry)
+		}
+	}
 }
 
 func (m model) visibleTasks() []domain.Task {
@@ -257,7 +269,7 @@ func (m model) selected() (domain.Task, bool) {
 	case tabQuests, tabReview:
 		return domain.Task{}, false
 	case tabCalendar:
-		if block, ok := m.selectedCalendarBlock(); ok {
+		if block, ok := m.selectedCalendarItem(); ok {
 			for _, task := range m.tasks {
 				if task.ID == block.TaskID {
 					return task, true

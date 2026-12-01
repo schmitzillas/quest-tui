@@ -160,18 +160,59 @@ func latestTime(first, second, third time.Time) time.Time {
 	return first
 }
 
-func (m model) selectedCalendarBlock() (domain.CalendarItem, bool) {
-	var planned []domain.CalendarItem
+// cursorItems are the entries in the cursor row: planned blocks first, then worked time.
+func (m model) cursorItems() []domain.CalendarItem {
 	items, _ := m.itemsInRange(m.day, m.calendarMin, m.step())
-	for _, item := range items {
-		if !item.Actual {
-			planned = append(planned, item)
+	ordered := make([]domain.CalendarItem, 0, len(items))
+	for _, actual := range []bool{false, true} {
+		for _, item := range items {
+			if item.Actual == actual {
+				ordered = append(ordered, item)
+			}
 		}
 	}
-	if len(planned) == 0 {
+	return ordered
+}
+
+// selectedCalendarItem is the entry chosen in the cursor row; o cycles through them.
+func (m model) selectedCalendarItem() (domain.CalendarItem, bool) {
+	items := m.cursorItems()
+	if len(items) == 0 {
 		return domain.CalendarItem{}, false
 	}
-	return planned[m.calendarOverlap%len(planned)], true
+	return items[m.calendarOverlap%len(items)], true
+}
+
+// selectedCalendarBlock is the selected entry when it is a planned block.
+func (m model) selectedCalendarBlock() (domain.CalendarItem, bool) {
+	item, ok := m.selectedCalendarItem()
+	if !ok || item.Actual {
+		return domain.CalendarItem{}, false
+	}
+	return item, true
+}
+
+// editCalendarSelection opens the form for the selected planned block or worked entry.
+func (m *model) editCalendarSelection() bool {
+	item, ok := m.selectedCalendarItem()
+	if !ok {
+		return false
+	}
+	if item.Actual {
+		m.beginWorkForm(item)
+	} else {
+		m.beginCalendarForm("block", true)
+	}
+	return true
+}
+
+func (m *model) beginWorkForm(item domain.CalendarItem) {
+	loc := m.day.Location()
+	m.form = &editForm{kind: "worked", blockID: item.ID, task: domain.Task{ID: item.TaskID, Title: item.Title},
+		fields: []editField{{T("Start"), formatInstant(item.Start, loc)}, {T("End"), formatInstant(item.End, loc)}},
+		index:  1, note: fmt.Sprintf(T("Booked %s · correct start or end, x in the calendar deletes it"), domain.HumanDuration(int64(item.End.Sub(item.Start)/time.Second)))}
+	m.form.cursor = len([]rune(m.form.fields[1].value))
+	m.message = ""
 }
 
 // formatInstant prefers readable local time and falls back to RFC3339 when ambiguous.
@@ -209,7 +250,7 @@ func (m *model) beginCalendarForm(kind string, edit bool) {
 
 // shiftBlock moves (delta to start and end) or resizes (delta to end only) the selected block.
 func (m *model) shiftBlock(minutes int, resize bool) {
-	item, ok := m.selectedCalendarBlock()
+	item, ok := m.selectedCalendarItem()
 	if !ok {
 		m.message = T("No planned block here")
 		return
@@ -230,6 +271,24 @@ func (m *model) shiftBlock(minutes int, resize bool) {
 	}
 	if !block.End.After(block.Start) {
 		m.message = T("A block needs at least a few minutes")
+		return
+	}
+	if item.Actual {
+		// Worked time is corrected in place; u restores the booked interval.
+		restore, err := m.db.UpdateWorkEntry(item.ID, block.Start, block.End)
+		if err != nil {
+			m.message = errText(err)
+			return
+		}
+		m.pushUndo(T("correct worked time"), restore)
+		m.message = fmt.Sprintf(T("%s  %s–%s · u undo"), singleLine(item.Title), block.Start.In(loc).Format("15:04"), block.End.In(loc).Format("15:04"))
+		if !resize {
+			start := block.Start.In(loc)
+			m.day = start
+			m.calendarMin = (start.Hour()*60 + start.Minute()) / m.step() * m.step()
+		}
+		m.refresh()
+		m.selectItem(item.ID, true)
 		return
 	}
 	id, err := m.db.SaveBlock(block)
@@ -253,19 +312,16 @@ func (m *model) shiftBlock(minutes int, resize bool) {
 	m.selectBlock(id)
 }
 
-// selectBlock points the overlap index at block id in the cursor row.
-func (m *model) selectBlock(id int64) {
-	items, _ := m.itemsInRange(m.day, m.calendarMin, m.step())
-	index := 0
-	for _, item := range items {
-		if item.Actual {
-			continue
-		}
-		if item.ID == id {
-			m.calendarOverlap = index
+// selectBlock points the selection at planned block id in the cursor row.
+func (m *model) selectBlock(id int64) { m.selectItem(id, false) }
+
+// selectItem points the selection at a planned block or worked entry in the cursor row.
+func (m *model) selectItem(id int64, actual bool) {
+	for i, item := range m.cursorItems() {
+		if item.ID == id && item.Actual == actual {
+			m.calendarOverlap = i
 			return
 		}
-		index++
 	}
 }
 

@@ -262,6 +262,8 @@ func (m model) click(zone string) (tea.Model, tea.Cmd) {
 		if task, ok := m.taskByID(id); ok {
 			m.applyPicker("block", task)
 		}
+	case "long":
+		m.jumpToLongEntry(int(id))
 	case "qrow":
 		if int(id) < len(m.quests) {
 			if m.selection == int(id) {
@@ -325,9 +327,7 @@ func (m *model) clickCalendar(date string, minute int) {
 		m.calendarOverlap = 0
 		return
 	}
-	if _, ok := m.selectedCalendarBlock(); ok {
-		m.beginCalendarForm("block", true)
-	} else {
+	if !m.editCalendarSelection() {
 		m.openPicker("block")
 	}
 }

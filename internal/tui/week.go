@@ -170,7 +170,7 @@ func (m model) calendarCell(day time.Time, minute, width int, cursor bool) strin
 		return -1
 	})
 	if cursor {
-		if chosen, ok := m.selectedCalendarBlock(); ok {
+		if chosen, ok := m.selectedCalendarItem(); ok {
 			if i := slices.Index(items, chosen); i > 0 {
 				items = append([]domain.CalendarItem{chosen}, slices.Delete(slices.Clone(items), i, i+1)...)
 			}
@@ -388,7 +388,17 @@ func (m model) calendarGrid(totalWidth int) string {
 		}
 		out += "\n"
 	}
-	if selected, ok := m.selectedCalendarBlock(); ok {
+	if worked, ok := m.selectedCalendarItem(); ok && worked.Actual {
+		loc := m.day.Location()
+		length := worked.End.Sub(worked.Start)
+		detail := m.itemColor(worked).Render("◆ ") + text(singleLine(worked.Title)) +
+			dim(fmt.Sprintf("  ·  %s – %s  ·  %s", localDate(worked.Start.In(loc), "Mon 02")+" "+worked.Start.In(loc).Format("15:04"),
+				localDate(worked.End.In(loc), "Mon 02")+" "+worked.End.In(loc).Format("15:04"), domain.HumanDuration(int64(length/time.Second))))
+		if length > domain.SuspiciousWork {
+			detail += "  " + warn(T("! very long"))
+		}
+		out += "  " + detail + dim("  ·  "+T("e correct · x delete"))
+	} else if selected, ok := m.selectedCalendarBlock(); ok {
 		loc := m.day.Location()
 		detail := m.itemColor(selected).Render("◇ ") + text(singleLine(selected.Title)) +
 			dim(fmt.Sprintf("  ·  %s–%s", selected.Start.In(loc).Format("15:04"), selected.End.In(loc).Format("15:04")))

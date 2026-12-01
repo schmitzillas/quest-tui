@@ -19,13 +19,15 @@ type editField struct {
 }
 
 type editForm struct {
-	task    domain.Task
-	quest   domain.Quest
-	fields  []editField
-	index   int
-	cursor  int
-	kind    string
-	blockID int64
+	task     domain.Task
+	quest    domain.Quest
+	fields   []editField
+	index    int
+	cursor   int
+	kind     string
+	blockID  int64
+	note     string // explanation shown under the title
+	complete bool   // stop form: also mark the task done
 }
 
 func (m *model) beginEdit() {
@@ -94,12 +96,26 @@ func (m *model) updateForm(msg tea.KeyPressMsg) {
 		m.form = nil
 		m.message = ""
 	case "enter":
+		m.message = ""
 		if err := m.saveForm(); err != nil {
 			m.message = errText(err)
 		} else {
 			m.form = nil
-			m.message = T("Saved · u undo")
+			if m.message == "" {
+				m.message = T("Saved · u undo")
+			}
 			m.refresh()
+		}
+	case "ctrl+x":
+		if f.kind == "stop" {
+			m.form = nil
+			m.ask(T("Discard the timer without booking any time?"), func(m *model) {
+				if err := m.db.DiscardFocus(m.active.ID); err != nil {
+					m.message = errText(err)
+					return
+				}
+				m.message = T("Timer discarded · nothing booked")
+			})
 		}
 	case "tab", "down":
 		f.index = (f.index + 1) % len(f.fields)
@@ -146,6 +162,30 @@ func (m *model) saveForm() error {
 			m.undoBlock(T("edit block"), before, id)
 		}
 		return err
+	case "worked":
+		start, end, err := service.ParseInterval(f.fields[0].value, f.fields[1].value, m.day.Location())
+		if err != nil {
+			return err
+		}
+		restore, err := m.db.UpdateWorkEntry(f.blockID, start, end)
+		if err != nil {
+			return err
+		}
+		m.pushUndo(T("correct worked time"), restore)
+		return nil
+	case "stop":
+		loc := m.day.Location()
+		at, err := service.ParseEndTime(f.fields[0].value, m.active.StartedAt, time.Now(), loc)
+		if err != nil {
+			return err
+		}
+		seconds, err := m.db.StopFocusAt(m.active.ID, at, f.complete)
+		if err != nil {
+			return err
+		}
+		m.message = T("Tracked ") + domain.HumanDuration(seconds) + T(" · correct it in the calendar if needed")
+		m.now = time.Now()
+		return nil
 	case "actual":
 		id, err := strconv.ParseInt(strings.TrimSpace(f.fields[0].value), 10, 64)
 		if err != nil || id <= 0 {
@@ -208,10 +248,20 @@ func (f editForm) view(m model) string {
 		title = T("PLANNED TIME BLOCK")
 	case f.kind == "actual":
 		title = T("LOG WORK")
+	case f.kind == "worked":
+		title = T("CORRECT WORKED TIME") + "  " + dim(singleLine(f.task.Title))
+	case f.kind == "stop":
+		title = T("STOP FORGOTTEN TIMER") + "  " + dim(singleLine(f.task.Title))
 	case f.quest.ID != 0:
 		title = T("EDIT QUEST")
 	}
 	lines := []string{accent(title), ""}
+	if f.note != "" {
+		for _, line := range strings.Split(f.note, "\n") {
+			lines = append(lines, dim(line))
+		}
+		lines = append(lines, "")
+	}
 	for i, field := range f.fields {
 		value := singleLine(field.value)
 		extra := ""

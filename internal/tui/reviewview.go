@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -20,7 +21,9 @@ var eighths = []string{" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "�
 func (m model) reviewLines() []string {
 	r := m.weeklyReview
 	width := max(20, m.width)
-	blocks := []string{m.weekHeading(T("WEEKLY REVIEW")), m.reviewTiles(width)}
+	blocks := []string{m.weekHeading(T("WEEKLY REVIEW"))}
+	blocks = append(blocks, m.reviewWarnings(width)...)
+	blocks = append(blocks, m.reviewTiles(width))
 	if width >= 100 {
 		left := width*58/100 - 1
 		right := width - left - 2
@@ -300,4 +303,50 @@ func (m model) estimateTable(width, limit int) string {
 		lines = append(lines, row+strings.Repeat(" ", max(0, 8-ansi.StringWidth(ansi.Strip(delta))))+delta)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// reviewWarnings points out bookings that distort the week, usually forgotten timers.
+func (m model) reviewWarnings(width int) []string {
+	var lines []string
+	if m.focusLooksForgotten() {
+		since := m.active.RunningSince.In(m.day.Location())
+		lines = append(lines, ansi.Truncate(warn("⏱ ")+text(fmt.Sprintf(T("The focus timer has been running since %s"),
+			localDate(since, "Mon 02")+" "+since.Format("15:04")))+dim(" · "+T("s stops it and asks for the real end")), width, "…"))
+	}
+	if len(m.longEntries) == 0 {
+		return lines
+	}
+	summary := fmt.Sprintf(T("%d entries longer than %s · check them in the calendar"), len(m.longEntries),
+		domain.HumanDuration(int64(domain.SuspiciousWork/time.Second)))
+	if len(m.longEntries) == 1 {
+		summary = fmt.Sprintf(T("1 entry longer than %s · check it in the calendar"), domain.HumanDuration(int64(domain.SuspiciousWork/time.Second)))
+	}
+	lines = append(lines, warn("! ")+text(summary)+dim("  c / "+T("click")))
+	loc := m.day.Location()
+	for i, entry := range m.longEntries {
+		if i == 3 {
+			lines = append(lines, dim(fmt.Sprintf("    "+T("+%d more"), len(m.longEntries)-3)))
+			break
+		}
+		start := entry.Start.In(loc)
+		line := fmt.Sprintf("    %s %s  %s  %s", localDate(start, "Mon 02"), start.Format("15:04"),
+			warn(domain.HumanDuration(entry.Seconds)), text(singleLine(entry.Title)))
+		lines = append(lines, m.mark(fmt.Sprintf("long:%d", i), ansi.Truncate(line, width, "…")))
+	}
+	return lines
+}
+
+// jumpToLongEntry opens the calendar on a long entry, selected and ready for e or x.
+func (m *model) jumpToLongEntry(index int) {
+	if len(m.longEntries) == 0 {
+		m.message = T("No long entries this week")
+		return
+	}
+	entry := m.longEntries[index%len(m.longEntries)]
+	start := entry.Start.In(m.day.Location())
+	m.tab, m.day = tabCalendar, start
+	m.calendarMin = (start.Hour()*60 + start.Minute()) / m.step() * m.step()
+	m.refresh()
+	m.selectItem(entry.ID, true)
+	m.message = T("Worked time: e corrects it, x deletes it")
 }

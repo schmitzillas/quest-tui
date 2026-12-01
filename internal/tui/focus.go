@@ -64,6 +64,10 @@ func (m *model) changeFocus(action domain.FocusAction) {
 		m.message = T("No active focus session")
 		return
 	}
+	if (action == domain.FocusStop || action == domain.FocusComplete) && m.focusLooksForgotten() {
+		m.beginStopForm(action == domain.FocusComplete)
+		return
+	}
 	seconds, err := m.db.ChangeFocus(action, m.active.ID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -130,4 +134,38 @@ func largeTimer(value string) string {
 		}
 	}
 	return strings.Join(rows[:], "\n")
+}
+
+// focusLooksForgotten reports a running timer that has been going for hours or
+// since an earlier day, which is usually a forgotten stop.
+func (m model) focusLooksForgotten() bool {
+	if !m.hasFocus || m.active.Paused() {
+		return false
+	}
+	now := time.Now()
+	started := m.active.StartedAt.In(m.day.Location())
+	return m.active.Elapsed(now) > domain.LongFocus || started.Format("2006-01-02") != now.In(m.day.Location()).Format("2006-01-02")
+}
+
+// beginStopForm asks when work really ended before booking a long-running timer.
+func (m *model) beginStopForm(complete bool) {
+	loc := m.day.Location()
+	now := time.Now()
+	since := m.active.RunningSince
+	// Suggest an hour after the last start, rounded down to five minutes; the user corrects it.
+	suggestion := since.Add(time.Hour)
+	if suggestion.After(now) {
+		suggestion = now
+	}
+	suggestion = suggestion.In(loc).Truncate(5 * time.Minute)
+	if suggestion.Before(since) {
+		suggestion = now
+	}
+	m.form = &editForm{kind: "stop", complete: complete, task: domain.Task{ID: m.active.TaskID, Title: m.focusTitle},
+		fields: []editField{{T("Worked until"), formatInstant(suggestion, loc)}},
+		note: fmt.Sprintf(T("The timer has been running since %s (%s)."), localDate(since.In(loc), "Mon 02 Jan")+" "+since.In(loc).Format("15:04"),
+			domain.HumanDuration(int64(m.active.Elapsed(now)/time.Second))) + "\n" +
+			T("When did you really stop? Enter a time such as 17:30, or now to book everything.")}
+	m.form.cursor = len([]rune(m.form.fields[0].value))
+	m.message = ""
 }

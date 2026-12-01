@@ -29,3 +29,19 @@ const (
 	FocusStop     FocusAction = "stop"
 	FocusComplete FocusAction = "complete"
 )
+
+// WorkEntry is one booked interval of work on a task.
+type WorkEntry struct {
+	ID      int64     `json:"id"`
+	TaskID  int64     `json:"task_id"`
+	Title   string    `json:"title"`
+	Start   time.Time `json:"start"`
+	End     time.Time `json:"end"`
+	Seconds int64     `json:"seconds"`
+}
+
+// LongFocus is how long a timer may run before stopping asks for the real end.
+const LongFocus = 4 * time.Hour
+
+// SuspiciousWork marks booked entries the review points out for checking.
+const SuspiciousWork = 8 * time.Hour

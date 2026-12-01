@@ -53,7 +53,7 @@ Review totals split booked intervals across local day and week boundaries.
 - [x] Display the current task, quest, elapsed time and pause state in a dedicated Focus view.
 - [x] Test paused restart recovery, rollback on a failed switch, simultaneous stop, legacy migration and CLI/TUI lifecycles.
 
-Running time includes elapsed wall time while the app is closed. Explicit pauses survive restarts. Editing or deleting booked time with an audit trail remains a follow-up.
+Running time includes elapsed wall time while the app is closed. Explicit pauses survive restarts. Booked time can be corrected and deleted from the calendar, the review and the CLI (with undo in the TUI); a persistent audit trail of corrections remains a follow-up.
 
 ## Phase 5 — Quest progress and weekly review
 

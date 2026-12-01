@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"time"
 	"unicode"
 
 	"github.com/schmitzillas/quest-tui/internal/domain"
@@ -177,4 +178,19 @@ func capitalize(s string) string {
 	}
 	r := []rune(s)
 	return string(unicode.ToUpper(r[0])) + string(r[1:])
+}
+
+func (m *model) confirmDeleteWork(item domain.CalendarItem) {
+	loc := m.day.Location()
+	span := localDate(item.Start.In(loc), "Mon 02") + " " + item.Start.In(loc).Format("15:04") + "–" + item.End.In(loc).Format("15:04")
+	length := domain.HumanDuration(int64(item.End.Sub(item.Start) / time.Second))
+	m.ask(fmt.Sprintf(T("Delete worked time %q %s (%s)?"), singleLine(item.Title), span, length), func(m *model) {
+		restore, err := m.db.DeleteWorkEntry(item.ID)
+		if err != nil {
+			m.message = errText(err)
+			return
+		}
+		m.pushUndo(T("delete worked time"), restore)
+		m.message = T("Worked time deleted · u undo")
+	})
 }

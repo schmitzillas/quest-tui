@@ -42,3 +42,30 @@ func TestParseInstantDST(t *testing.T) {
 		t.Fatalf("offset disambiguation = %s, %v", second.Sub(first), err)
 	}
 }
+
+func TestParseEndTime(t *testing.T) {
+	loc := time.UTC
+	start := time.Date(2026, 11, 30, 9, 12, 0, 0, loc)
+	now := time.Date(2026, 12, 1, 8, 0, 0, 0, loc)
+	for input, want := range map[string]time.Time{
+		"17:30":            time.Date(2026, 11, 30, 17, 30, 0, 0, loc),
+		"07:45":            time.Date(2026, 12, 1, 7, 45, 0, 0, loc), // before the start time: next day
+		"2026-11-30 12:00": time.Date(2026, 11, 30, 12, 0, 0, 0, loc),
+		"jetzt":            now,
+		"23:00":            time.Date(2026, 11, 30, 23, 0, 0, 0, loc),
+	} {
+		got, err := ParseEndTime(input, start, now, loc)
+		if err != nil || !got.Equal(want) {
+			t.Errorf("%q: got %v %v, want %v", input, got, err, want)
+		}
+	}
+	if got, _ := ParseEndTime("09:00", start, time.Date(2026, 11, 30, 10, 0, 0, 0, loc), loc); !got.Equal(time.Date(2026, 11, 30, 10, 0, 0, 0, loc)) {
+		t.Errorf("an end after now is capped at now: %v", got)
+	}
+	if _, err := ParseEndTime("2026-11-29 10:00", start, now, loc); err == nil {
+		t.Error("an end before the start must fail")
+	}
+	if _, err := ParseEndTime("kaffee", start, now, loc); err == nil {
+		t.Error("garbage must fail")
+	}
+}

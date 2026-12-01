@@ -66,3 +66,33 @@ func (s Service) Tasks(day string, through time.Time) ([]domain.Task, error) {
 	}
 	return s.DB.Tasks(day)
 }
+
+// ParseEndTime reads the real end of a forgotten timer: "now"/"jetzt", a full
+// local time or RFC3339, or just "HH:MM" on the day the session started (the
+// next day when that time lies before the start). The result is never later than now.
+func ParseEndTime(input string, start, now time.Time, loc *time.Location) (time.Time, error) {
+	input = strings.TrimSpace(strings.ToLower(input))
+	if input == "now" || input == "jetzt" || input == "" {
+		return now, nil
+	}
+	var end time.Time
+	if clock, err := time.ParseInLocation("15:04", input, loc); err == nil {
+		day := start.In(loc)
+		end = time.Date(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute(), 0, 0, loc)
+		if end.Before(start) {
+			end = end.AddDate(0, 0, 1)
+		}
+	} else {
+		end, err = ParseInstant(input, loc)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("enter a time such as 17:30, %s or now", start.In(loc).Format(ClockLayout))
+		}
+	}
+	if end.Before(start) {
+		return time.Time{}, fmt.Errorf("the end must be after the start (%s)", start.In(loc).Format(ClockLayout))
+	}
+	if end.After(now) {
+		return now, nil
+	}
+	return end, nil
+}

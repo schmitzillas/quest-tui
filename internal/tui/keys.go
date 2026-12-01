@@ -109,7 +109,7 @@ func (m model) viewBindings() []binding {
 			{"Space", T("task done"), false},
 			{"a", T("log work"), true},
 			{"x", T("delete block"), true},
-			{"o", T("next overlapping block"), false},
+			{"o", "next entry in this row", true},
 			{"j/k", "time", false},
 			{"h/l", "day", false},
 			{"[/]", "week", false},
@@ -127,7 +127,8 @@ func (m model) viewBindings() []binding {
 			{"j/k", "select", false}, {"h/l", "week", false}, {"u", "undo", true},
 		}
 	case tabReview:
-		return []binding{{"h/l", "week", true}, {"j/k", "scroll", true}, {"g", T("weekly goal"), true}, {"t", T("this week"), true}}
+		return []binding{{"h/l", "week", true}, {"j/k", "scroll", true}, {"g", T("weekly goal"), true}, {"t", T("this week"), true},
+			{"c", "check long entries", true}}
 	}
 	return nil
 }
@@ -135,7 +136,10 @@ func (m model) viewBindings() []binding {
 func (m model) footerKeys() string {
 	var keys [][2]string
 	if m.form != nil {
-		keys = [][2]string{{"Tab", T("next field")}, {"Ctrl+U", "clear"}, {"Enter", "save"}, {"Esc", "cancel"}}
+		keys = [][2]string{{"Tab", "next field"}, {"Ctrl+U", "clear"}, {"Enter", "save"}, {"Esc", "cancel"}}
+		if m.form.kind == "stop" {
+			keys = [][2]string{{"Enter", "book until this time"}, {"Ctrl+X", "discard timer"}, {"Esc", "keep running"}}
+		}
 		return m.keyHints(keys)
 	}
 	for _, b := range m.viewBindings() {
@@ -452,9 +456,13 @@ func (m *model) calendarKey(key string) {
 	case "a":
 		m.openPicker("actual")
 	case "e", "enter":
-		m.beginCalendarForm("block", true)
+		if !m.editCalendarSelection() {
+			m.message = T("No planned block here · n plans one")
+		}
 	case "m":
-		if block, ok := m.selectedCalendarBlock(); ok {
+		if item, ok := m.selectedCalendarItem(); ok && item.Actual {
+			m.message = T("Worked time: e corrects it, J/K and H/L move it")
+		} else if block, ok := m.selectedCalendarBlock(); ok {
 			m.mover = &moveState{task: domain.Task{ID: block.TaskID, Title: block.Title}, target: block.Start.In(m.day.Location()), block: &block}
 		} else {
 			m.message = T("No planned block here")
@@ -464,8 +472,12 @@ func (m *model) calendarKey(key string) {
 			m.toggleDone(t)
 		}
 	case "x":
-		if block, ok := m.selectedCalendarBlock(); ok {
-			m.confirmDeleteBlock(block)
+		if item, ok := m.selectedCalendarItem(); ok {
+			if item.Actual {
+				m.confirmDeleteWork(item)
+			} else {
+				m.confirmDeleteBlock(item)
+			}
 		}
 	case "#":
 		if t, ok := m.selected(); ok {
@@ -545,6 +557,8 @@ func (m *model) reviewKey(key string) {
 		m.day = m.day.AddDate(0, 0, -7)
 	case "l", "right":
 		m.day = m.day.AddDate(0, 0, 7)
+	case "c":
+		m.jumpToLongEntry(0)
 	case "g":
 		if m.reviewErr == nil {
 			m.startInput(inputGoal, "", T("Enter whole minutes or a duration such as 20h"))

@@ -423,7 +423,36 @@ func editTask(svc service.Service, args []string) error {
 }
 
 func focusCommand(db *storage.DB, out *commandOutput, args []string) error {
-	usageError := fmt.Errorf("usage: quest focus [start] ID | switch ID | pause | resume | stop | complete | status")
+	usageError := fmt.Errorf("usage: quest focus [start] ID | switch ID | pause | resume | stop [--at TIME] | complete [--at TIME] | discard | status")
+	if len(args) == 3 && (args[0] == "stop" || args[0] == "complete") && args[1] == "--at" {
+		session, err := db.ActiveFocus()
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("no active focus session")
+		}
+		if err != nil {
+			return err
+		}
+		at, err := service.ParseEndTime(args[2], session.StartedAt, time.Now(), time.Local)
+		if err != nil {
+			return err
+		}
+		seconds, err := db.StopFocusAt(session.ID, at, args[0] == "complete")
+		if err != nil {
+			return err
+		}
+		if out.json {
+			return out.encode(map[string]int64{"seconds": seconds})
+		}
+		fmt.Println("Tracked", domain.HumanDuration(seconds), "until", at.Local().Format(service.ClockLayout))
+		return nil
+	}
+	if len(args) == 1 && args[0] == "discard" {
+		err := db.DiscardFocus(0)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("no active focus session")
+		}
+		return err
+	}
 	if len(args) == 0 || len(args) > 2 {
 		return usageError
 	}
@@ -513,6 +542,9 @@ func action(svc service.Service, out *commandOutput, cmd string, p []string) err
 	db := svc.DB
 	if cmd == "focus" {
 		return focusCommand(db, out, p)
+	}
+	if cmd == "log" && len(p) > 0 && (p[0] == "list" || p[0] == "edit" || p[0] == "delete") {
+		return logCommand(db, out, p)
 	}
 	if len(p) == 0 {
 		return fmt.Errorf("task id required")
@@ -611,6 +643,11 @@ func usage() {
   quest focus stop              Stop timer and log
   quest focus status            Show active timer
   quest log ID MINUTES          Log manual time
+  quest log list [DATE]         List booked work of a day with entry IDs
+  quest log edit ENTRY START END  Correct booked work
+  quest log delete ENTRY        Delete booked work
+  quest focus stop --at 17:30   Stop a forgotten timer at the real end
+  quest focus discard           Drop the timer without booking time
   quest review [DATE]           Show weekly review
   quest review goal [20h]       Show or set the weekly Quest Work goal
   quest quest progress [ID]     Show total, weekly and task time
@@ -623,4 +660,65 @@ func usage() {
   quest --json task list        Use JSON output for CLI commands
   quest --db /path/file.db ...  Override database path
 `)
+}
+
+// logCommand lists, corrects and deletes booked work entries.
+func logCommand(db *storage.DB, out *commandOutput, args []string) error {
+	switch args[0] {
+	case "list":
+		day := time.Now()
+		if len(args) > 1 {
+			parsed, err := service.ParseDay(args[1], time.Now())
+			if err != nil || parsed == "" {
+				return fmt.Errorf("usage: quest log list [YYYY-MM-DD|today]")
+			}
+			day, _ = time.ParseInLocation(service.DayLayout, parsed, time.Local)
+		}
+		y, mo, d := day.Date()
+		from := time.Date(y, mo, d, 0, 0, 0, 0, time.Local)
+		entries, err := db.WorkEntries(from, from.AddDate(0, 0, 1))
+		if err != nil {
+			return err
+		}
+		if out.json {
+			return out.encode(nonNil(entries))
+		}
+		if len(entries) == 0 {
+			fmt.Println("No booked work on", from.Format(service.DayLayout))
+		}
+		for _, e := range entries {
+			fmt.Printf("%5d  %s – %s  %8s  #%d %s\n", e.ID, e.Start.Local().Format(service.ClockLayout),
+				e.End.Local().Format(service.ClockLayout), domain.HumanDuration(e.Seconds), e.TaskID, e.Title)
+		}
+		return nil
+	case "edit":
+		if len(args) != 4 {
+			return fmt.Errorf("usage: quest log edit ENTRY START END")
+		}
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid entry ID %q", args[1])
+		}
+		start, end, err := service.ParseInterval(args[2], args[3], time.Local)
+		if err != nil {
+			return err
+		}
+		if _, err := db.UpdateWorkEntry(id, start, end); err != nil {
+			return err
+		}
+		return nil
+	case "delete":
+		if len(args) != 2 {
+			return fmt.Errorf("usage: quest log delete ENTRY")
+		}
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid entry ID %q", args[1])
+		}
+		if _, err := db.DeleteWorkEntry(id); err != nil {
+			return err
+		}
+		return nil
+	}
+	return fmt.Errorf("usage: quest log list [DATE] | edit ENTRY START END | delete ENTRY")
 }

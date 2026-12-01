@@ -124,6 +124,23 @@ Select a task and press `f` to open Focus. Press `p` to pause or resume, `s` to 
 
 A running session keeps counting while the app is closed. A paused session stays paused across restarts. Stopping saves each worked interval to the calendar and review. Tasks with an active session or tracked work are protected from deletion.
 
+### Correcting booked time
+
+Forgot to stop a timer? Three ways to fix it:
+
+- **While stopping**: when a running timer has gone for more than 4 hours or since an earlier day, `s` (or `Space` in Focus) asks when you really stopped. Enter a time such as `17:30` (on the day it started), a full date and time, or `now` to book everything. `Ctrl+X` discards the timer without booking anything.
+- **In the calendar**: worked time (`◆`) is selectable like planned blocks; `o` cycles through all entries in a row. `e` corrects start and end, `J/K`, `H/L` and `+/-` move and resize, `x` deletes after `y`, and `u` undoes. A second click on a cell opens the entry.
+- **From the review**: entries longer than 8 hours are listed at the top; `c` or a click opens them in the calendar.
+
+```sh
+./quest log list 2026-11-30                 # booked work with entry IDs
+./quest log edit 12 "2026-11-30 09:00" "2026-11-30 17:30"
+./quest log delete 12
+./quest focus stop --at 17:30                # or: complete --at, discard
+```
+
+Deleting all booked time of a task makes the task deletable again.
+
 ### Review and quest progress
 
 Review (`6`) shows Quest Work, the weekly goal, daily and four-week trends, planned versus actual time and per-task estimates. Use `h/l` to browse weeks, `j/k` to scroll and `g` to edit the goal. The initial goal is 20 hours. In Quests (`5`), `v` or `Enter` opens task and time details, `e` edits the optional budget and icon, `Space` completes or reopens a quest and `x` archives or restores it. Both can be undone with `u`.
@@ -184,4 +201,4 @@ Restore validates and, when needed, migrates a copy before publishing it. It req
 
 ## Roadmap
 
-See the [implementation plan](docs/IMPLEMENTATION_PLAN.md). Corrections to already booked work, configurable keymaps and themes, and packaged releases are follow-ups.
+See the [implementation plan](docs/IMPLEMENTATION_PLAN.md). Configurable keymaps and an audit log of time corrections are follow-ups.
