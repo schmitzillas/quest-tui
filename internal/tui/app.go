@@ -332,7 +332,7 @@ func (m model) navBar() string {
 
 // tabBar lists the views; compact mode shows only numbers for inactive tabs.
 func (m model) tabBar(compact bool) string {
-	nav := cyan("◉ QUEST") + "  "
+	nav := cyan("◉ MISSION") + "  "
 	for i := range tabs {
 		t := T(tabs[i])
 		label := strconv.Itoa(i+1) + " " + t
