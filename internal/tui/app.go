@@ -16,7 +16,7 @@ import (
 	"github.com/schmitzillas/quest-tui/internal/storage"
 )
 
-var tabs = []string{T("HOME"), "PLAN", T("CALENDAR"), T("FOCUS"), "QUESTS", T("REVIEW")}
+var tabs = []string{"HOME", "PLAN", "CALENDAR", "FOCUS", "QUESTS", "REVIEW"}
 
 type model struct {
 	db              *storage.DB

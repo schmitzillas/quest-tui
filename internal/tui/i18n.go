@@ -105,13 +105,13 @@ var germanErrors = map[string]string{
 	"specify only one date":                             "Bitte nur ein Datum angeben",
 	"no rows in result set":                             "Nicht gefunden",
 	"invalid date":                                      "Ungültiges Datum",
-	"quest name cannot be empty":                        "Der Quest-Name darf nicht leer sein",
+	"quest name cannot be empty":                        "Der Missionsname darf nicht leer sein",
 }
 
 var german = map[string]string{
 	// Views
-	"HOME": "START", "PLAN": "PLAN", "CALENDAR": "KALENDER", "FOCUS": "FOKUS", "QUESTS": "QUESTS", "REVIEW": "RÜCKBLICK",
-	"View": "Ansicht", "Command": "Befehl", "Task": "Task", "Quest": "Quest",
+	"HOME": "START", "PLAN": "PLAN", "CALENDAR": "KALENDER", "FOCUS": "FOKUS", "QUESTS": "MISSIONEN", "REVIEW": "RÜCKBLICK",
+	"View": "Ansicht", "Command": "Befehl", "Task": "Task", "Quest": "Mission",
 
 	// Status messages
 	"Saved": "Gespeichert", "Saved · u undo": "Gespeichert · u rückgängig", "Added · u undo": "Hinzugefügt · u rückgängig",
@@ -130,7 +130,7 @@ var german = map[string]string{
 	"daily / weekdays / weekly / monthly / off":                         "daily / weekdays / weekly / monthly / off (täglich / werktags / wöchentlich / monatlich / aus)",
 	"enter a valid task ID":                                             "Bitte eine gültige Task-ID eingeben", "enter more than zero minutes": "Bitte mehr als null Minuten eingeben",
 	"estimate must be a whole number of minutes": "Die Schätzung muss eine ganze Minutenzahl sein",
-	"quest budget is too large":                  "Das Quest-Budget ist zu groß",
+	"quest budget is too large":                  "Das Missionsbudget ist zu groß",
 	"Delete task %q?":                            "Task %q löschen?", "Delete block %q %s?": "Block %q %s löschen?",
 	" yes · any other key cancels": " ja · jede andere Taste bricht ab",
 	"Done":                         "Erledigt", "Reopened": "Wieder geöffnet", "Completed": "Abgeschlossen", "Archived": "Archiviert", "Restored": "Wiederhergestellt",
@@ -140,11 +140,11 @@ var german = map[string]string{
 	"complete": "abschließen", "reopen": "wieder öffnen", "archive": "archivieren", "restore": "wiederherstellen",
 
 	// Prompts and forms
-	"NEW TASK": "NEUER TASK", "NEW QUEST": "NEUE QUEST", "FILTER": "FILTER", "WEEKLY GOAL": "WOCHENZIEL", "REPEAT": "WIEDERHOLEN", "LOG": "ZEIT",
+	"NEW TASK": "NEUER TASK", "NEW QUEST": "NEUE MISSION", "FILTER": "FILTER", "WEEKLY GOAL": "WOCHENZIEL", "REPEAT": "WIEDERHOLEN", "LOG": "ZEIT",
 	"   Enter save · Esc cancel": "   Enter speichern · Esc abbrechen",
-	"EDIT TASK":                  "TASK BEARBEITEN", "EDIT QUEST": "QUEST BEARBEITEN", "PLANNED TIME BLOCK": "GEPLANTER BLOCK", "LOG WORK": "ARBEIT NACHTRAGEN",
+	"EDIT TASK":                  "TASK BEARBEITEN", "EDIT QUEST": "MISSION BEARBEITEN", "PLANNED TIME BLOCK": "GEPLANTER BLOCK", "LOG WORK": "ARBEIT NACHTRAGEN",
 	"Title": "Titel", "Notes": "Notizen", "Date (empty for inbox)": "Datum (leer = Inbox)", "Start (HH:MM)": "Start (HH:MM)",
-	"Estimate (minutes)": "Schätzung (Minuten)", "Quest (ID or name)": "Quest (ID oder Name)", "Name": "Name",
+	"Estimate (minutes)": "Schätzung (Minuten)", "Quest (ID or name)": "Mission (ID oder Name)", "Name": "Name",
 	"Description": "Beschreibung", "Color": "Farbe", "Icon": "Symbol", "Time budget (0 clears)": "Zeitbudget (0 entfernt)",
 	"Task ID": "Task-ID", "Start": "Start", "End": "Ende",
 
@@ -152,10 +152,10 @@ var german = map[string]string{
 	"next field": "nächstes Feld", "clear": "leeren", "save": "speichern", "cancel": "abbrechen", "help": "Hilfe", "more": "mehr",
 	"select": "auswählen", "open": "öffnen", "close": "schließen", "scroll": "blättern", "filter": "filtern", "choose": "übernehmen",
 	"type": "tippen", "day": "Tag", "week": "Woche", "today": "heute", "tomorrow": "morgen", "next week": "nächste Woche",
-	"inbox": "Inbox", "move": "verschieben", "switch view": "Ansicht wechseln", "search tasks, quests, commands": "Tasks, Quests, Befehle suchen",
+	"inbox": "Inbox", "move": "verschieben", "switch view": "Ansicht wechseln", "search tasks, quests, commands": "Tasks, Missionen, Befehle suchen",
 	"command palette": "Befehlspalette", "jump to today / now": "zu heute / jetzt springen", "focus on selected task": "Fokus auf ausgewählten Task",
 	"switch focus to selected task": "Fokus auf ausgewählten Task wechseln", "stop focus and save time": "Fokus stoppen und Zeit speichern",
-	"undo last change": "letzte Änderung rückgängig", "new quest": "neue Quest", "back / cancel": "zurück / abbrechen", "quit": "beenden",
+	"undo last change": "letzte Änderung rückgängig", "new quest": "neue Mission", "back / cancel": "zurück / abbrechen", "quit": "beenden",
 	"new": "neu", "edit": "bearbeiten", "focus": "Fokus", "log time": "Zeit nachtragen", "repeat": "wiederholen", "delete": "löschen",
 	"undo": "rückgängig", "inbox column": "Inbox-Spalte", "back to days": "zurück zu den Tagen", "day view": "Tagesansicht",
 	"week view": "Wochenansicht", "length": "Länge", "block ±day": "Block ±Tag", "zoom": "Zoom", "edit block ": "Block bearbeiten",
@@ -168,8 +168,8 @@ var german = map[string]string{
 
 	// Home
 	"Inbox": "Inbox", "No unscheduled tasks. Press n to add one.": "Keine Tasks ohne Datum. Mit n anlegen.",
-	"Today ": "Heute ", "  ·  Week ": "  ·  Woche ", "Quest work": "Quest-Arbeit", "Other": "Sonstiges",
-	"  Tasks %d–%d of %d": "  Tasks %d–%d von %d", "  No quest work. Press n to add.": "  Keine Quest-Arbeit. Mit n anlegen.",
+	"Today ": "Heute ", "  ·  Week ": "  ·  Woche ", "Quest work": "Missionsarbeit", "Other": "Sonstiges",
+	"  Tasks %d–%d of %d": "  Tasks %d–%d von %d", "  No quest work. Press n to add.": "  Keine Missionsarbeit. Mit n anlegen.",
 	"  No other tasks.": "  Keine weiteren Tasks.", "Timeline": "Zeitleiste", "  Nothing scheduled.": "  Nichts geplant.", "now ": "jetzt ",
 
 	// Plan, calendar, picker, mover
@@ -187,28 +187,28 @@ var german = map[string]string{
 	"Running": "Läuft", "Paused": "Pausiert", "Task #%d": "Task #%d",
 
 	// Quests and review
-	"No quests. Press n to add one.": "Keine Quests. Mit n anlegen.", " archived": " archiviert",
+	"No quests. Press n to add one.": "Keine Missionen. Mit n anlegen.", " archived": " archiviert",
 	"  #%d · %s week · %s total": "  #%d · %s Woche · %s gesamt", "Total ": "Gesamt ", "Week of %s  %s (%s vs previous)": "Woche ab %s  %s (%s ggü. Vorwoche)",
 	"Previous week  ": "Vorwoche  ", "Budget  %s / %s (%d%%)": "Budget  %s / %s (%d%%)", "Completed ": "Abgeschlossen ", "Archived ": "Archiviert ",
 	"WEEKLY REVIEW": "WOCHENRÜCKBLICK", "of %s goal": "von %s Ziel", "Planned → actual": "Geplant → Ist",
-	"Quest share": "Quest-Anteil", "vs previous week": "ggü. Vorwoche", "Previous week ": "Vorwoche ",
-	"Daily work": "Arbeit pro Tag", "quest": "Quest", "other": "Sonstiges", "planned": "geplant",
-	"Hours by quest": "Zeit pro Quest", "No quest work this week.": "Diese Woche noch keine Quest-Arbeit.",
+	"Quest share": "Missionsanteil", "vs previous week": "ggü. Vorwoche", "Previous week ": "Vorwoche ",
+	"Daily work": "Arbeit pro Tag", "quest": "Mission", "other": "Sonstiges", "planned": "geplant",
+	"Hours by quest": "Zeit pro Mission", "No quest work this week.": "Diese Woche noch keine Missionsarbeit.",
 	"Four weeks": "Vier Wochen", "actual / planned · ▏ marks the plan": "Ist / geplant · ▏ markiert den Plan",
 	"Estimate vs actual": "Schätzung vs. Ist", "No tasks with time this week.": "Diese Woche keine Tasks mit Zeit.",
 	"Est.": "Schätz.", "Actual": "Ist",
 	"No time tracked or planned this week. f starts a focus timer, a logs time.": "Diese Woche nichts erfasst oder geplant. f startet einen Fokus, a trägt Zeit nach.",
-	"choose quest": "Quest wählen", "choose from list": "aus Liste wählen", "CHOOSE QUEST": "QUEST WÄHLEN",
-	"No quest": "Keine Quest", "counts as other work": "zählt als Sonstiges", "current": "aktuell",
-	"No matching active quest. N creates one.": "Keine passende aktive Quest. N legt eine an.", "insert": "übernehmen",
-	"quest of ": "Quest von ", "%s has no quest · u undo": "%s hat keine Quest mehr · u rückgängig",
+	"choose quest": "Mission wählen", "choose from list": "aus Liste wählen", "CHOOSE QUEST": "MISSION WÄHLEN",
+	"No quest": "Keine Mission", "counts as other work": "zählt als Sonstiges", "current": "aktuell",
+	"No matching active quest. N creates one.": "Keine passende aktive Mission. N legt eine an.", "insert": "übernehmen",
+	"quest of ": "Mission von ", "%s has no quest · u undo": "%s hat keine Mission mehr · u rückgängig",
 	"%s → %s · u undo": "%s → %s · u rückgängig",
 	"active":           "aktiv", "completed": "abgeschlossen",
 	"Linked tasks · estimate / actual": "Verknüpfte Tasks · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
 
 	// Palette
-	"Search tasks, quests and commands": "Tasks, Quests und Befehle suchen", "Commands": "Befehle", "No matches": "Keine Treffer",
-	"New task": "Neuer Task", "New quest": "Neue Quest", "Open inbox": "Inbox öffnen", "Go to today": "Zu heute",
+	"Search tasks, quests and commands": "Tasks, Missionen und Befehle suchen", "Commands": "Befehle", "No matches": "Keine Treffer",
+	"New task": "Neuer Task", "New quest": "Neue Mission", "Open inbox": "Inbox öffnen", "Go to today": "Zu heute",
 	"Edit selection": "Auswahl bearbeiten", "Start or open focus": "Fokus starten oder öffnen", "Stop focus session": "Fokus stoppen",
 	"Undo last change": "Letzte Änderung rückgängig", "Filter tasks in this view": "Tasks in dieser Ansicht filtern", "Keyboard shortcuts": "Tastenkürzel",
 	"Language: English / Deutsch": "Sprache: Deutsch / English",

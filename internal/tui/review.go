@@ -18,12 +18,12 @@ func (m model) dayStep(direction int) int {
 
 func (m model) questView() string {
 	if len(m.questProgress) == 0 {
-		return accent("QUESTS") + "\n\n" + dim(T("No quests. Press n to add one."))
+		return accent(T("QUESTS")) + "\n\n" + dim(T("No quests. Press n to add one."))
 	}
 	if m.questDetails {
 		return m.reportViewport(m.questLines())
 	}
-	lines := []string{m.weekHeading("QUESTS"), ""}
+	lines := []string{m.weekHeading(T("QUESTS")), ""}
 	first, last := m.visibleRange(len(m.questProgress), max(1, m.height-12))
 	for i := first; i < last; i++ {
 		q := m.questProgress[i]

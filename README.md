@@ -40,7 +40,7 @@ go build -o quest ./cmd/quest
 
 ### Language
 
-The TUI speaks English and German. It follows `QUEST_LANG`, then the stored setting, then your locale (`LANG`). Set it permanently with `quest lang de` (or `en`, `auto`), or toggle it from the command palette (`:` → Language). Dates use German day and month names in German mode.
+The TUI speaks English and German. It follows `QUEST_LANG`, then the stored setting, then your locale (`LANG`). Set it permanently with `quest lang de` (or `en`, `auto`), or toggle it from the command palette (`:` → Language). Dates use German day and month names in German mode, and quests are called „Missionen“.
 
 ### Weekly review
 
