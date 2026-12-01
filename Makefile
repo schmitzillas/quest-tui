@@ -23,7 +23,7 @@ dist:
 # Install the binary to ~/.local/bin (override with PREFIX=...).
 install:
 	mkdir -p $(PREFIX)/bin
-	go build -trimpath -o $(BIN) ./cmd/quest
+	go build -trimpath -ldflags "-X main.version=$$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o $(BIN) ./cmd/quest
 
 # Linux desktops: an app launcher with its own icon. The terminal window gets
 # the app ID $(APP_ID), so taskbars and switchers show the Mission icon

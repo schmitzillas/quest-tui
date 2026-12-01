@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -45,9 +46,9 @@ func run(args []string) error {
 	}
 	if len(rest) > 0 && (rest[0] == "version" || rest[0] == "--version") {
 		if *jsonOutput {
-			return (&commandOutput{json: true}).encode(map[string]string{"version": version})
+			return (&commandOutput{json: true}).encode(map[string]string{"version": buildVersion()})
 		}
-		fmt.Println("quest", version)
+		fmt.Println("quest", buildVersion())
 		return nil
 	}
 	if *dbPath == "" {
@@ -721,4 +722,35 @@ func logCommand(db *storage.DB, out *commandOutput, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("usage: quest log list [DATE] | edit ENTRY START END | delete ENTRY")
+}
+
+// buildVersion prefers the release version set with -ldflags. Otherwise it uses what
+// the Go toolchain recorded: the module version for `go install …@ref` (for example
+// v0.1.1-0.20261201183520-4bd299f93b2f) or the Git commit of a local build.
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return version
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	var revision, modified string
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			revision = setting.Value
+		case "vcs.modified":
+			if setting.Value == "true" {
+				modified = ", modified"
+			}
+		}
+	}
+	if revision == "" {
+		return version
+	}
+	return fmt.Sprintf("dev (%s%s)", revision[:min(7, len(revision))], modified)
 }
