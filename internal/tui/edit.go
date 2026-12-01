@@ -3,6 +3,7 @@ package tui
 import (
 	"charm.land/lipgloss/v2"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -223,9 +224,9 @@ func (f editForm) view(m model) string {
 		if i == f.index {
 			runes := []rune(value)
 			cursor := min(f.cursor, len(runes))
-			lines = append(lines, accent("› "+field.label)+"  "+string(runes[:cursor])+"▏"+string(runes[cursor:])+extra)
+			lines = append(lines, m.mark(fmt.Sprintf("field:%d", i), accent("› "+field.label)+"  "+string(runes[:cursor])+"▏"+string(runes[cursor:])+extra))
 		} else {
-			lines = append(lines, "  "+dim(field.label)+"  "+value+extra)
+			lines = append(lines, m.mark(fmt.Sprintf("field:%d", i), "  "+dim(field.label)+"  "+value+extra))
 		}
 	}
 	return strings.Join(lines, "\n")

@@ -53,7 +53,7 @@ func (m model) plan() string {
 		if m.planInbox {
 			heading = accent(fmt.Sprintf(T("INBOX %d"), len(inbox)))
 		}
-		columns = append(columns, m.planColumn(heading, inbox, inboxWidth, height, limit, m.planInbox))
+		columns = append(columns, m.planColumn("inbox", m.mark("inboxcol", heading), inbox, inboxWidth, height, limit, m.planInbox))
 	}
 	for i := 0; i < count; i++ {
 		day := first.AddDate(0, 0, i)
@@ -65,7 +65,7 @@ func (m model) plan() string {
 			}
 		}
 		selected := !m.planInbox && date == m.day.Format(service.DayLayout)
-		columns = append(columns, m.planColumn(m.dayHeading(day), tasks, width, height, limit, selected))
+		columns = append(columns, m.planColumn(date, m.mark("day:"+date, m.dayHeading(day)), tasks, width, height, limit, selected))
 	}
 	heading := m.weekHeading("PLAN")
 	if inboxWidth == 0 {
@@ -85,9 +85,9 @@ func (m model) matchesSearch(task domain.Task) bool {
 }
 
 // planColumn renders one boxed task list; selected marks the column holding the cursor.
-func (m model) planColumn(heading string, tasks []domain.Task, width, height, limit int, selected bool) string {
+func (m model) planColumn(column string, heading string, tasks []domain.Task, width, height, limit int, selected bool) string {
 	inner := boxInner(width)
-	column := []string{heading, ""}
+	lines := []string{heading, ""}
 	start, end := 0, min(len(tasks), limit)
 	if selected {
 		start, end = m.visibleRange(len(tasks), limit)
@@ -109,20 +109,21 @@ func (m model) planColumn(heading string, tasks []domain.Task, width, height, li
 		case task.Done:
 			name = dim(title)
 		}
-		column = append(column, lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render(marker)+" "+name)
+		dot := m.mark(fmt.Sprintf("done:%d", task.ID), lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render(marker))
+		lines = append(lines, m.mark(taskZone(column, task), dot+" "+name))
 	}
 	if len(tasks) == 0 {
-		column = append(column, dim("·"))
+		lines = append(lines, dim("·"))
 	}
 	if len(tasks) > limit {
-		column = append(column, dim(fmt.Sprintf("%d–%d/%d", start+1, end, len(tasks))))
+		lines = append(lines, dim(fmt.Sprintf("%d–%d/%d", start+1, end, len(tasks))))
 	}
 	style := lipgloss.NewStyle().Width(width).Height(height).Padding(1, 2).
 		Border(lipgloss.RoundedBorder()).BorderForeground(border).Background(panel)
 	if selected {
 		style = style.BorderForeground(orange)
 	}
-	return style.Render(strings.Join(column, "\n"))
+	return style.Render(strings.Join(lines, "\n"))
 }
 
 // cellPainter styles every fragment of a calendar cell with the same background,
@@ -304,7 +305,7 @@ func (m model) calendarSidebar(width, height int) string {
 			lines = append(lines, dim(fmt.Sprintf(T("+%d more"), len(unplanned)-room)))
 			break
 		}
-		lines = append(lines, line(task))
+		lines = append(lines, m.mark(fmt.Sprintf("plantask:%d", task.ID), line(task)))
 	}
 	if len(unplanned) == 0 {
 		lines = append(lines, dim(T("Everything is planned ✓")))
@@ -336,7 +337,8 @@ func (m model) calendarGrid(totalWidth int) string {
 		accent("━") + dim(T(" now")) + dim(fmt.Sprintf(T("   ·   %d min per row"), m.step()))
 	out := heading + "\n" + legend + "\n" + strings.Repeat(" ", gutter)
 	for i := 0; i < count; i++ {
-		out += lipgloss.NewStyle().Width(width).Render(m.dayHeading(first.AddDate(0, 0, i)))
+		day := first.AddDate(0, 0, i)
+		out += m.mark("day:"+day.Format(service.DayLayout), lipgloss.NewStyle().Width(width).Render(m.dayHeading(day)))
 	}
 	out += "\n"
 	step := m.step()
@@ -372,7 +374,7 @@ func (m model) calendarGrid(totalWidth int) string {
 		for i := 0; i < count; i++ {
 			day := first.AddDate(0, 0, i)
 			cursor := day.Format(service.DayLayout) == date && row == cursorRow
-			out += m.calendarCell(day, minute, width, cursor)
+			out += m.mark(fmt.Sprintf("cal:%s/%d", day.Format(service.DayLayout), minute), m.calendarCell(day, minute, width, cursor))
 		}
 		out += "\n"
 	}

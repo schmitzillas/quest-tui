@@ -57,6 +57,8 @@ type model struct {
 	calendarMin     int // cursor row start, minutes after midnight
 	calendarStep    int // minutes per calendar row (zoom)
 	picker          *pickerState
+	zones           *zones // click areas of the last frame
+	mouseOff        bool
 	questPicker     *questPickerState
 	mover           *moveState
 	calendarOverlap int
@@ -77,7 +79,11 @@ func Run(db *storage.DB) error {
 		return err
 	}
 	setLanguage(stored)
-	m := model{db: db, svc: service.Service{DB: db}, day: time.Now(), now: time.Now(), width: 100, height: 32, calendarStep: 30, calendarMin: (time.Now().Hour()*60 + time.Now().Minute()) / 30 * 30}
+	mouse, err := db.Setting("mouse")
+	if err != nil {
+		return err
+	}
+	m := model{db: db, svc: service.Service{DB: db}, zones: &zones{}, mouseOff: mouse == "off", day: time.Now(), now: time.Now(), width: 100, height: 32, calendarStep: 30, calendarMin: (time.Now().Hour()*60 + time.Now().Minute()) / 30 * 30}
 	if err := m.load(); err != nil {
 		return err
 	}
@@ -193,6 +199,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if m.inputMode != inputNone {
 			m.input += singleLine(msg.Content)
 		}
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		return m.updateMouse(msg)
 	case tea.KeyPressMsg:
 		key := msg.String()
 		switch {
@@ -286,7 +294,8 @@ func (m model) View() tea.View {
 		footer = "  " + accent(m.message) + "\n" + footer
 	}
 	if m.confirm != nil {
-		footer = "  " + warn("? ") + text(m.confirm.prompt) + "  " + cyan("y") + dim(T(" yes · any other key cancels")) + "\n" + footer
+		footer = "  " + warn("? ") + text(m.confirm.prompt) + "  " + m.mark("confirm:y", activeTab("y "+T("yes"))) + "  " +
+			m.mark("confirm:n", dim(" "+T("no")+" ")) + dim(T(" · any other key cancels")) + "\n" + footer
 	}
 	if m.inputMode != inputNone {
 		footer = accent("  "+T(inputLabels[m.inputMode])+" › ") + text(m.input+"█") + dim(T("   Enter save · Esc cancel")) + "\n" + footer
@@ -308,13 +317,16 @@ func (m model) View() tea.View {
 	case m.form != nil:
 		body = m.form.view(m)
 	}
-	content := m.fitView(nav, body, footer)
+	content := m.zones.scan(m.fitView(nav, body, footer))
 	v := tea.NewView(content)
 	v.AltScreen = true
+	if !m.mouseOff {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 func (m model) navBar() string {
-	badge := m.focusBadge()
+	badge := m.mark("badge", m.focusBadge())
 	nav := m.tabBar(false)
 	if badge != "" && ansi.StringWidth(nav)+ansi.StringWidth(badge)+2 > m.width {
 		nav = m.tabBar(true)
@@ -343,9 +355,9 @@ func (m model) tabBar(compact bool) string {
 			}
 		}
 		if i == m.tab {
-			nav += activeTab(label) + " "
+			nav += m.mark(fmt.Sprintf("tab:%d", i), activeTab(label)) + " "
 		} else {
-			nav += dim(" "+label+" ") + " "
+			nav += m.mark(fmt.Sprintf("tab:%d", i), dim(" "+label+" ")) + " "
 		}
 	}
 	return nav
@@ -371,10 +383,13 @@ func (m model) focusBadge() string {
 
 // keyHints fits as many hints as the width allows and points to help for the rest.
 func (m model) keyHints(keys [][2]string) string {
-	more := " " + cyan("?") + " " + dim(T("more"))
+	more := m.mark("key:?", " "+cyan("?")+" "+dim(T("more")))
 	out := " "
 	for i, k := range keys {
 		hint := " " + cyan(k[0]) + " " + dim(T(k[1])) + " "
+		if key := hintKey(k[0]); key != "" {
+			hint = m.mark("key:"+key, hint)
+		}
 		// Keep room for the "? more" pointer unless this is the last hint.
 		reserve := ""
 		if i < len(keys)-1 {

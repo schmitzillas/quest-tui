@@ -105,11 +105,11 @@ func (m model) moverPrompt() string {
 		label := localDate(day, "Mon 02")
 		switch {
 		case !mv.inbox && day.Format(service.DayLayout) == mv.target.Format(service.DayLayout):
-			strip += activeTab(label) + " "
+			strip += m.mark("mvday:"+day.Format(service.DayLayout), activeTab(label)) + " "
 		case m.isToday(day):
-			strip += cyan(" "+label+" ") + " "
+			strip += m.mark("mvday:"+day.Format(service.DayLayout), cyan(" "+label+" ")) + " "
 		default:
-			strip += dim(" "+label+" ") + " "
+			strip += m.mark("mvday:"+day.Format(service.DayLayout), dim(" "+label+" ")) + " "
 		}
 	}
 	inbox := dim(" Inbox ")
@@ -119,6 +119,7 @@ func (m model) moverPrompt() string {
 	case mv.inbox:
 		inbox = activeTab("Inbox")
 	}
+	inbox = m.mark("mvinbox", inbox)
 	return fmt.Sprintf("  %s %s → %s\n  %s %s",
 		accent(T("MOVE")), text(singleLine(mv.task.Title)), accent(m.moveLabel(mv)), strip, inbox)
 }

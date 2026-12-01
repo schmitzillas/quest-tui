@@ -138,7 +138,7 @@ func (m model) questPickerView() string {
 			if i == p.index {
 				label = dim("○ ") + accent(T("No quest"))
 			}
-			lines = append(lines, cursor+label+dim("  "+T("counts as other work")))
+			lines = append(lines, m.mark(fmt.Sprintf("qpick:%d", i), cursor+label+dim("  "+T("counts as other work"))))
 			continue
 		}
 		c := questColor(q.ID, q.Color)
@@ -165,7 +165,7 @@ func (m model) questPickerView() string {
 		if q.BudgetMin > 0 {
 			line += "  " + budgetBar(p.progress[q.ID], int64(q.BudgetMin)*60, 10, c)
 		}
-		lines = append(lines, ansi.Truncate(line, m.width, "…"))
+		lines = append(lines, m.mark(fmt.Sprintf("qpick:%d", i), ansi.Truncate(line, m.width, "…")))
 	}
 	if len(quests) == 1 && p.query != "" {
 		lines = append(lines, "", dim(T("No matching active quest. N creates one.")))

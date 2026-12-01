@@ -225,12 +225,12 @@ func (m model) taskLine(t domain.Task, index int) string {
 	if t.StartAt != "" {
 		when = t.StartAt
 	}
-	line := cursor + dim(mark+" "+when+"  ") + name
+	line := cursor + m.mark(fmt.Sprintf("done:%d", t.ID), dim(mark)) + dim(" "+when+"  ") + name
 	if t.EstimateMin > 0 {
 		line += dim("  " + domain.HumanDuration(int64(t.EstimateMin)*60))
 	}
 	if t.QuestName != "" {
 		line += "  " + lipgloss.NewStyle().Foreground(m.taskQuestColor(t.QuestID)).Render("● "+singleLine(t.QuestName))
 	}
-	return line
+	return m.mark(fmt.Sprintf("task:%d", t.ID), line)
 }

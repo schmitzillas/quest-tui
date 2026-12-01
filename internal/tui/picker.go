@@ -188,7 +188,7 @@ func (m model) pickerView() string {
 		if i == p.index {
 			selectedRow = len(rows)
 		}
-		rows = append(rows, m.pickerLine(item, i == p.index))
+		rows = append(rows, m.mark(fmt.Sprintf("pick:%d", i), m.pickerLine(item, i == p.index)))
 	}
 	count := max(1, m.bodyHeight()-len(lines))
 	first := max(0, min(selectedRow-count+2, len(rows)-count))

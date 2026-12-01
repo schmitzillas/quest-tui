@@ -37,6 +37,7 @@ var paletteCommands = []paletteItem{
 	{label: "Filter tasks in this view", key: "filter"},
 	{label: "Keyboard shortcuts", key: "?"},
 	{label: "Language: English / Deutsch", key: "lang"},
+	{label: "Mouse on / off", key: "mouse"},
 }
 
 func (m model) paletteItems() []paletteItem {
@@ -202,6 +203,17 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 		}
 		language = next
 		m.message = T("Saved")
+	case "mouse":
+		m.mouseOff = !m.mouseOff
+		value, message := "on", T("Mouse on")
+		if m.mouseOff {
+			value, message = "off", T("Mouse off · terminal text selection works again")
+		}
+		if err := m.db.SetSetting("mouse", value); err != nil {
+			m.message = errText(err)
+			break
+		}
+		m.message = message
 	case "filter":
 		m.inputMode, m.input = inputSearch, m.search
 	default:
@@ -234,7 +246,7 @@ func (m model) paletteView() string {
 		if item.detail != "" {
 			label += " · " + singleLine(item.detail)
 		}
-		lines = append(lines, cursor+title+dim("  "+label))
+		lines = append(lines, m.mark(fmt.Sprintf("pal:%d", i), cursor+title+dim("  "+label)))
 	}
 	if len(items) == 0 {
 		lines = append(lines, dim(T("No matches")))

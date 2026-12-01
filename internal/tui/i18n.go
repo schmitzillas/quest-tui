@@ -203,7 +203,10 @@ var german = map[string]string{
 	"No matching active quest. N creates one.": "Keine passende aktive Mission. N legt eine an.", "insert": "übernehmen",
 	"quest of ": "Mission von ", "%s has no quest · u undo": "%s hat keine Mission mehr · u rückgängig",
 	"%s → %s · u undo": "%s → %s · u rückgängig",
-	"active":           "aktiv", "completed": "abgeschlossen",
+	"yes":              "ja", "no": "nein", " · any other key cancels": " · andere Taste bricht ab",
+	"Mouse on / off": "Maus an / aus", "Mouse on": "Maus an",
+	"Mouse off · terminal text selection works again": "Maus aus · Text im Terminal markieren geht wieder",
+	"active": "aktiv", "completed": "abgeschlossen",
 	"Linked tasks · estimate / actual": "Verknüpfte Tasks · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
 
 	// Palette

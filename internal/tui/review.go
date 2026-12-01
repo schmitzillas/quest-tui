@@ -43,7 +43,7 @@ func (m model) questView() string {
 		}
 		head := lipgloss.NewStyle().Foreground(questColor(q.ID, q.Color)).Render(status)
 		summary := fmt.Sprintf(T("  #%d · %s week · %s total"), q.ID, domain.HumanDuration(q.WeekSeconds), domain.HumanDuration(q.TotalSeconds))
-		lines = append(lines, ansi.Truncate(cursor+head+" "+text(singleLine(q.Name))+dim(summary), max(1, m.width), "…"))
+		lines = append(lines, m.mark(fmt.Sprintf("qrow:%d", i), ansi.Truncate(cursor+head+" "+text(singleLine(q.Name))+dim(summary), max(1, m.width), "…")))
 	}
 	return strings.Join(lines, "\n")
 }
