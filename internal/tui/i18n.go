@@ -198,7 +198,12 @@ var german = map[string]string{
 	"Estimate vs actual": "Schätzung vs. Ist", "No tasks with time this week.": "Diese Woche keine Tasks mit Zeit.",
 	"Est.": "Schätz.", "Actual": "Ist",
 	"No time tracked or planned this week. f starts a focus timer, a logs time.": "Diese Woche nichts erfasst oder geplant. f startet einen Fokus, a trägt Zeit nach.",
-	"active": "aktiv", "completed": "abgeschlossen",
+	"choose quest": "Quest wählen", "choose from list": "aus Liste wählen", "CHOOSE QUEST": "QUEST WÄHLEN",
+	"No quest": "Keine Quest", "counts as other work": "zählt als Sonstiges", "current": "aktuell",
+	"No matching active quest. N creates one.": "Keine passende aktive Quest. N legt eine an.", "insert": "übernehmen",
+	"quest of ": "Quest von ", "%s has no quest · u undo": "%s hat keine Quest mehr · u rückgängig",
+	"%s → %s · u undo": "%s → %s · u rückgängig",
+	"active":           "aktiv", "completed": "abgeschlossen",
 	"Linked tasks · estimate / actual": "Verknüpfte Tasks · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
 
 	// Palette

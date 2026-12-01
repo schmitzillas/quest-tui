@@ -260,3 +260,16 @@ func TestLogMinutesForSelectedTask(t *testing.T) {
 		t.Fatalf("logged %d seconds, err %v", seconds, err)
 	}
 }
+
+func TestKeyHintsNeverCutTheHelpPointer(t *testing.T) {
+	for width := 40; width <= 140; width += 3 {
+		m := layoutModel(t, width, 30)
+		hints := ansi.Strip(m.footerKeys())
+		if ansi.StringWidth(hints) > width || strings.HasSuffix(hints, "…") {
+			t.Fatalf("width %d: %q", width, hints)
+		}
+		if !strings.Contains(hints, "?") {
+			t.Fatalf("width %d: help pointer missing: %q", width, hints)
+		}
+	}
+}

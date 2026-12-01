@@ -34,6 +34,9 @@ func (m model) bodyHeight() int {
 	if m.confirm != nil {
 		foot++
 	}
+	if m.suggestionLine() != "" {
+		foot++
+	}
 	if m.mover != nil {
 		foot += 2
 	}

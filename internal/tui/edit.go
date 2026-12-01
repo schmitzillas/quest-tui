@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"charm.land/lipgloss/v2"
 	"errors"
 	"strconv"
 	"strings"
@@ -73,8 +74,18 @@ func (f *editForm) insert(input string) {
 	f.cursor += len([]rune(input))
 }
 
+// questField is the index of the quest field in the task form.
+const questField = 5
+
+func (f editForm) isTaskForm() bool { return f.kind == "" && f.quest.ID == 0 }
+
 func (m *model) updateForm(msg tea.KeyPressMsg) {
 	f := m.form
+	if msg.String() == "#" && f.isTaskForm() && f.index == questField {
+		// # in the quest field opens the list instead of typing an ID.
+		m.openQuestPicker(f.task, true)
+		return
+	}
 	field := &f.fields[f.index]
 	runes := []rune(field.value)
 	switch msg.String() {
@@ -189,7 +200,7 @@ func (m *model) saveForm() error {
 	return nil
 }
 
-func (f editForm) view() string {
+func (f editForm) view(m model) string {
 	title := T("EDIT TASK")
 	switch {
 	case f.kind == "block":
@@ -202,13 +213,34 @@ func (f editForm) view() string {
 	lines := []string{accent(title), ""}
 	for i, field := range f.fields {
 		value := singleLine(field.value)
+		extra := ""
+		if f.isTaskForm() && i == questField {
+			extra = m.questLabel(field.value)
+			if i == f.index {
+				extra += "  " + cyan("#") + dim(" "+T("choose from list"))
+			}
+		}
 		if i == f.index {
 			runes := []rune(value)
 			cursor := min(f.cursor, len(runes))
-			lines = append(lines, accent("› "+field.label)+"  "+string(runes[:cursor])+"▏"+string(runes[cursor:]))
+			lines = append(lines, accent("› "+field.label)+"  "+string(runes[:cursor])+"▏"+string(runes[cursor:])+extra)
 		} else {
-			lines = append(lines, "  "+dim(field.label)+"  "+value)
+			lines = append(lines, "  "+dim(field.label)+"  "+value+extra)
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// questLabel shows which quest a typed ID or name refers to.
+func (m model) questLabel(value string) string {
+	value = strings.TrimPrefix(strings.TrimSpace(value), "#")
+	if value == "" {
+		return ""
+	}
+	for _, q := range m.quests {
+		if strconv.FormatInt(q.ID, 10) == value || strings.EqualFold(q.Name, value) {
+			return "  " + lipgloss.NewStyle().Foreground(questColor(q.ID, q.Color)).Render("● "+singleLine(q.Name))
+		}
+	}
+	return "  " + warn("?")
 }

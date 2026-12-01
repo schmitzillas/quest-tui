@@ -57,6 +57,7 @@ type model struct {
 	calendarMin     int // cursor row start, minutes after midnight
 	calendarStep    int // minutes per calendar row (zoom)
 	picker          *pickerState
+	questPicker     *questPickerState
 	mover           *moveState
 	calendarOverlap int
 	focusTitle      string
@@ -181,6 +182,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.palette != nil {
 			m.palette.query += singleLine(msg.Content)
 			m.palette.index = 0
+		} else if m.questPicker != nil {
+			m.questPicker.query += singleLine(msg.Content)
+			m.questPicker.index = min(1, len(m.pickableQuests())-1)
 		} else if m.picker != nil {
 			m.picker.query += singleLine(msg.Content)
 			m.picker.index = 0
@@ -194,6 +198,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.palette != nil:
 			return m.updatePalette(msg)
+		case m.questPicker != nil:
+			return m.updateQuestPicker(msg)
 		case m.picker != nil:
 			return m.updatePicker(msg)
 		case m.mover != nil:
@@ -285,9 +291,14 @@ func (m model) View() tea.View {
 	if m.inputMode != inputNone {
 		footer = accent("  "+T(inputLabels[m.inputMode])+" › ") + text(m.input+"█") + dim(T("   Enter save · Esc cancel")) + "\n" + footer
 	}
+	if line := m.suggestionLine(); line != "" {
+		footer = line + "\n" + footer
+	}
 	switch {
+	case m.questPicker != nil:
+		body, footer = m.questPickerView(), m.keyHints([][2]string{{"a–z", "filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "cancel"}})
 	case m.picker != nil:
-		body, footer = m.pickerView(), m.keyHints([][2]string{{"type", "filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "cancel"}})
+		body, footer = m.pickerView(), m.keyHints([][2]string{{"a–z", "filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "cancel"}})
 	case m.mover != nil:
 		footer = m.moverPrompt() + "\n" + m.keyHints([][2]string{{"h/l", "day"}, {"[/]", "week"}, {"t", "today"}, {"T", "tomorrow"}, {"w", T("next week")}, {"i", "inbox"}, {"Enter", "move"}, {"Esc", "cancel"}})
 	case m.palette != nil:
@@ -295,7 +306,7 @@ func (m model) View() tea.View {
 	case m.helpOpen:
 		body, footer = m.helpView(), m.keyHints([][2]string{{"j/k", "scroll"}, {"Esc", "close"}})
 	case m.form != nil:
-		body = m.form.view()
+		body = m.form.view(m)
 	}
 	content := m.fitView(nav, body, footer)
 	v := tea.NewView(content)
@@ -360,17 +371,19 @@ func (m model) focusBadge() string {
 
 // keyHints fits as many hints as the width allows and points to help for the rest.
 func (m model) keyHints(keys [][2]string) string {
+	more := " " + cyan("?") + " " + dim(T("more"))
 	out := " "
 	for i, k := range keys {
-		hint := " " + cyan(k[0]) + " " + dim(T(k[1]))
-		rest := ""
+		hint := " " + cyan(k[0]) + " " + dim(T(k[1])) + " "
+		// Keep room for the "? more" pointer unless this is the last hint.
+		reserve := ""
 		if i < len(keys)-1 {
-			rest = "  " + cyan("?") + " " + dim(T("more"))
+			reserve = more
 		}
-		if ansi.StringWidth(out+hint+rest) > m.width {
-			return out + "  " + cyan("?") + " " + dim(T("more"))
+		if ansi.StringWidth(out+hint+reserve) > m.width {
+			return out + more
 		}
-		out += hint + " "
+		out += hint
 	}
 	return out
 }

@@ -72,6 +72,7 @@ var listBindings = []binding{
 	{"f", "focus", true},
 	{"a", "log time", false},
 	{"r", "repeat", false},
+	{"#", "choose quest", true},
 	{"x", "delete", false},
 	{"J/K", "reorder", false},
 	{"j/k", "select", false},
@@ -104,6 +105,7 @@ func (m model) viewBindings() []binding {
 			{"z", "zoom", true},
 			{"e Enter", T("edit block"), true},
 			{"m", T("move block to day"), false},
+			{"#", T("choose quest"), false},
 			{"Space", T("task done"), false},
 			{"a", T("log work"), true},
 			{"x", T("delete block"), true},
@@ -181,6 +183,10 @@ func (m *model) handleInput(key string) {
 		}
 	case "space":
 		m.input += " "
+	case "tab":
+		if m.inputMode == inputTask {
+			m.completeQuestTag()
+		}
 	default:
 		if utf8.RuneCountInString(key) == 1 {
 			m.input += key
@@ -201,6 +207,7 @@ func (m *model) submitInput() {
 			day = ""
 		}
 		var id int64
+		raw = m.resolveQuestTags(raw)
 		if id, err = m.svc.QuickAdd(raw, day); err == nil {
 			m.pushUndo(T("new task"), func() error { _, err := m.db.DeleteTaskRestorable(id); return err })
 			message = T("Added · u undo")
@@ -401,6 +408,10 @@ func (m *model) listKey(key string) {
 		if t, ok := m.selected(); ok {
 			m.confirmDeleteTask(t)
 		}
+	case "#":
+		if t, ok := m.selected(); ok {
+			m.openQuestPicker(t, false)
+		}
 	}
 }
 
@@ -455,6 +466,10 @@ func (m *model) calendarKey(key string) {
 	case "x":
 		if block, ok := m.selectedCalendarBlock(); ok {
 			m.confirmDeleteBlock(block)
+		}
+	case "#":
+		if t, ok := m.selected(); ok {
+			m.openQuestPicker(t, false)
 		}
 	}
 }

@@ -58,6 +58,8 @@ A running focus timer is shown in the top bar of every view. Status messages dis
 
 The edit form supports Tab and Shift+Tab, arrow keys, Home/End, Ctrl+U, paste, Enter to save and Esc to cancel. Task fields include title, notes, date, start time, estimated minutes and quest. Clear the date to send a task back to the inbox.
 
+**Choosing quests**: press `#` on a task (Home, Inbox, Plan, Calendar) to pick its quest from a list with colors, icons and budget use; the first entry removes the quest, `u` undoes. In the edit form, `#` in the quest field opens the same list. While typing a new task, `#web` shows matching quests below the prompt; `Tab` inserts the ID, and a unique partial name is resolved on save even without `Tab`.
+
 Quick Add reads metadata at the end of the title. It accepts dates such as `today`, `heute`, `tomorrow`, `morgen`, `übermorgen` and `YYYY-MM-DD`, plus a start time, an estimate such as `45m` and a quest ID or one-word quest name such as `#1` or `#CS`. Add `--` after the title to keep trailing words literal, for example `Notes about tomorrow --`. Use a numeric ID for multi-word quest names in Quick Add. The edit form and CLI editing accept complete quest names.
 
 CLI `quest add "Task"` saves to the inbox by default. Supply `--date tomorrow` as the final option or a date in the Quick Add text to schedule it. In Home and Plan, TUI capture defaults to the selected day. In Inbox, it defaults to unscheduled.
