@@ -21,3 +21,49 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
+
+  # Exercise the release packaging on the systems it is for.
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install and uninstall with install.ps1
+        shell: pwsh
+        run: |
+          $pkg = Join-Path $env:RUNNER_TEMP 'mission'
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          go build -o (Join-Path $pkg 'quest.exe') ./cmd/quest
+          Copy-Item assets/mission.ico, packaging/windows/install.ps1 $pkg
+          & (Join-Path $pkg 'install.ps1')
+          $target = Join-Path $env:LOCALAPPDATA 'Programs\Mission'
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Mission.lnk'
+          $fragment = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\Mission\mission.json'
+          foreach ($file in @((Join-Path $target 'quest.exe'), (Join-Path $target 'mission.ico'), $link, $fragment)) {
+            if (-not (Test-Path $file)) { throw "missing $file" }
+          }
+          Get-Content $fragment | ConvertFrom-Json | Out-Null
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $target) { throw 'PATH not updated' }
+          & (Join-Path $target 'quest.exe') version
+          & (Join-Path $pkg 'install.ps1') -Uninstall
+          if ((Test-Path $target) -or (Test-Path $link)) { throw 'uninstall left files behind' }
+
+  package-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build archives and check Mission.app
+        run: |
+          scripts/dist.sh v0.0.0-ci
+          tar -xzf dist/quest-v0.0.0-ci-darwin-arm64.tar.gz -C "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/quest-v0.0.0-ci-darwin-arm64/Mission.app"
+          plutil -lint "$app/Contents/Info.plist"
+          iconutil -c iconset -o "$RUNNER_TEMP/mission.iconset" "$app/Contents/Resources/mission.icns"
+          ls "$RUNNER_TEMP/mission.iconset"
+          bash -n "$app/Contents/MacOS/Mission"
+          "$app/Contents/MacOS/quest" version

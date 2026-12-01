@@ -1,0 +1,11 @@
+#!/bin/bash
+# Launcher inside Mission.app: opens the bundled quest binary in a terminal window.
+# Uses Terminal.app unless another terminal is named in ~/.config/mission/terminal
+# (for example: iTerm or Ghostty).
+here="$(cd "$(dirname "$0")" && pwd)"
+terminal="Terminal"
+config="$HOME/.config/mission/terminal"
+if [[ -s $config ]]; then
+  terminal="$(head -n 1 "$config")"
+fi
+exec open -a "$terminal" "$here/quest"

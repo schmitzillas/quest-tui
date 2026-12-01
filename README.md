@@ -4,7 +4,13 @@ Local, keyboard-first goal planning and time tracking, inspired by Quest. Person
 
 ## Download
 
-Ready-made builds for Windows, macOS and Linux are on the [releases page](https://github.com/schmitzillas/quest-tui/releases). Each release lists which file to pick, and the macOS and Windows first-run steps (the binaries are not code-signed). Check downloads against `SHA256SUMS`.
+Ready-made builds for Windows, macOS and Linux are on the [releases page](https://github.com/schmitzillas/quest-tui/releases). Each release lists which file to pick and the first-run steps (the binaries are not code-signed). Check downloads against `SHA256SUMS`.
+
+- **Windows**: `install.cmd` in the zip installs Mission for your user and adds a Start menu entry and a Windows Terminal profile, both with the Mission icon, plus `quest` on the `PATH`. `install.cmd -Uninstall` removes it.
+- **macOS**: the archive contains `Mission.app`, a launcher with the Mission icon for Launchpad, Spotlight and the Dock that opens Mission in Terminal (or the terminal named in `~/.config/mission/terminal`).
+- **Linux**: `make install-desktop` adds a launcher with the icon (see below).
+
+Icons are generated from `assets/mission.svg` with `scripts/icons.sh`.
 
 Maintainers publish a release by pushing a version tag: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions runs the tests on Linux, macOS and Windows, builds the archives with `scripts/dist.sh` and creates the release. `make dist VERSION=v0.1.0` builds the same archives locally.
 
