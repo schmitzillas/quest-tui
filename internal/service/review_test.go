@@ -128,3 +128,47 @@ func TestEmptyReviewAndGoalValidation(t *testing.T) {
 		t.Fatalf("empty report = %+v, error=%v", r, err)
 	}
 }
+
+func TestYearSplitsAtMidnightAndFindsBestDay(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "year.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := Service{DB: db}
+	quest, _ := db.AddQuest("Book")
+	questTask, _ := db.AddTask(domain.Task{Title: "Write", Day: "2025-03-14", QuestID: &quest})
+	otherTask, _ := db.AddTask(domain.Task{Title: "Taxes", Day: "2025-03-14"})
+	loc := time.Local
+	at := func(m time.Month, d, h int) time.Time { return time.Date(2025, m, d, h, 0, 0, 0, loc) }
+	for _, e := range []struct {
+		task       int64
+		start, end time.Time
+	}{
+		{questTask, at(3, 14, 9), at(3, 14, 15)},  // 6h quest
+		{otherTask, at(3, 14, 16), at(3, 14, 17)}, // 1h other
+		{questTask, at(12, 31, 22), at(12, 31, 23)},
+		{questTask, at(6, 1, 22), at(6, 2, 2)}, // across midnight: 2h + 2h
+	} {
+		if err := db.LogInterval(e.task, e.start, e.end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	year, err := svc.Year(2025, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(year.Days) != 365 || year.Days[0].Date.Format(DayLayout) != "2025-01-01" {
+		t.Fatalf("days: %d first %v", len(year.Days), year.Days[0].Date)
+	}
+	if year.QuestSeconds != 11*3600 || year.OtherSeconds != 3600 || year.WorkDays != 4 {
+		t.Fatalf("totals %+v workdays %d", year.WorkTotals, year.WorkDays)
+	}
+	if year.Best.Date.Format(DayLayout) != "2025-03-14" || year.Best.Actual() != 7*3600 {
+		t.Fatalf("best %+v", year.Best)
+	}
+	june1 := year.Days[151]
+	if june1.Date.Format(DayLayout) != "2025-06-01" || june1.QuestSeconds != 2*3600 {
+		t.Fatalf("midnight split: %+v", june1)
+	}
+}

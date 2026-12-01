@@ -262,6 +262,10 @@ func (m model) click(zone string) (tea.Model, tea.Cmd) {
 		if task, ok := m.taskByID(id); ok {
 			m.applyPicker("block", task)
 		}
+	case "yday":
+		if day, err := time.ParseInLocation(service.DayLayout, arg, m.day.Location()); err == nil {
+			m.openDay(day)
+		}
 	case "long":
 		m.jumpToLongEntry(int(id))
 	case "qrow":

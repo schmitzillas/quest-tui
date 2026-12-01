@@ -247,3 +247,36 @@ func cumulativeSeconds(start, end, at time.Time, total int64) int64 {
 	seconds, _ := bits.Div64(high, low, uint64(end.Sub(start)))
 	return int64(seconds)
 }
+
+// Year sums worked time per local day of the given year, split at midnight like Review.
+func (s Service) Year(year int, loc *time.Location) (domain.YearReview, error) {
+	report := domain.YearReview{Year: year}
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, loc)
+	to := from.AddDate(1, 0, 0)
+	entries, err := s.DB.WorkIntervals(from, to)
+	if err != nil {
+		return report, err
+	}
+	days := make(map[string]domain.WorkTotals, 366)
+	for _, entry := range entries {
+		splitDays(entry.Start, entry.End, from, to, entry.Seconds, func(date time.Time, seconds int64) {
+			key := date.Format(DayLayout)
+			totals := days[key]
+			addWork(&totals, entry.QuestID, seconds)
+			days[key] = totals
+		})
+	}
+	for day := from; day.Before(to); day = day.AddDate(0, 0, 1) {
+		totals := days[day.Format(DayLayout)]
+		report.Days = append(report.Days, domain.ReviewDay{Date: day, WorkTotals: totals})
+		report.QuestSeconds += totals.QuestSeconds
+		report.OtherSeconds += totals.OtherSeconds
+		if totals.Actual() > 0 {
+			report.WorkDays++
+		}
+		if totals.Actual() > report.Best.Actual() {
+			report.Best = domain.ReviewDay{Date: day, WorkTotals: totals}
+		}
+	}
+	return report, nil
+}

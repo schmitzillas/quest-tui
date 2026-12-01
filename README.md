@@ -74,6 +74,8 @@ The TUI speaks English and German. It follows `QUEST_LANG`, then the stored sett
 
 Review (`6`) is a dashboard: tiles for Quest Work against the weekly goal, planned versus actual time, the Quest Work share and the change against the previous week; a column chart per weekday (worked time stacked as quest and other, planned time beside it); hours per quest in quest colors; a four-week trend; and the tasks whose actual time differs most from their estimate. `h/l` browses weeks, `j/k` scrolls on small terminals, `g` sets the goal.
 
+Press `y` in Review for the **year**: twelve small months where every day shows two tiny bars, orange for quest work and teal for other work (scaled to the busiest day; `·` means no work). `h/l` moves by day, `j/k` by week, `[/]` by year. `Enter` or a click opens that day in the calendar's day view, ready to check or correct its entries. A summary shows the year's totals, days with work and the busiest day.
+
 ### TUI keys
 
 Every key means the same in every view. `?` lists the keys of the current view first, then the global ones.

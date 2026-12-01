@@ -225,6 +225,9 @@ var german = map[string]string{
 	"%d entries longer than %s · check them in the calendar": "%d Einträge länger als %s · im Kalender prüfen", "click": "Klick",
 	"1 entry longer than %s · check it in the calendar": "1 Eintrag länger als %s · im Kalender prüfen",
 	"check long entries": "lange Einträge prüfen", "No long entries this week": "Keine langen Einträge diese Woche",
+	"YEAR %d": "JAHR %d", "no work": "keine Arbeit", "Quest work %s  ·  Other %s  ·  %d days with work": "Missionsarbeit %s  ·  Sonstiges %s  ·  %d Tage mit Arbeit",
+	"  ·  best day %s (%s)": "  ·  stärkster Tag %s (%s)", "no work booked": "keine Arbeit gebucht", " (quest %s, other %s)": " (Mission %s, Sonstiges %s)",
+	"Enter or click opens the day": "Enter oder Klick öffnet den Tag", "open day": "Tag öffnen", "year": "Jahr", "week review": "Wochenrückblick",
 	"active": "aktiv", "completed": "abgeschlossen",
 	"Linked tasks · estimate / actual": "Verknüpfte Tasks · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
 

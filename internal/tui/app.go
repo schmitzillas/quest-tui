@@ -29,6 +29,9 @@ type model struct {
 	selection       int
 	inputMode       inputKind
 	longEntries     []domain.WorkEntry // review: booked entries worth checking
+	reviewYear      bool               // review shows the year instead of the week
+	yearReview      domain.YearReview
+	yearErr         error
 	editTaskID      int64
 	input           string
 	inbox           bool
@@ -159,6 +162,10 @@ func (m *model) load() error {
 
 func (m *model) loadReview() {
 	if m.tab != tabReview {
+		return
+	}
+	if m.reviewYear {
+		m.loadYear()
 		return
 	}
 	m.weeklyReview, m.reviewErr = m.svc.Review(m.day)
@@ -312,6 +319,9 @@ func (m model) View() tea.View {
 		body = m.questView()
 	case tabReview:
 		body = m.review()
+		if m.reviewYear {
+			body = m.yearView()
+		}
 	}
 	nav := m.navBar()
 	footer := m.footerKeys()
@@ -354,7 +364,7 @@ func (m model) View() tea.View {
 func (m model) navBar() string {
 	badge := m.mark("badge", m.focusBadge())
 	nav := m.tabBar(false)
-	if badge != "" && ansi.StringWidth(nav)+ansi.StringWidth(badge)+2 > m.width {
+	if ansi.StringWidth(nav) > m.width || badge != "" && ansi.StringWidth(nav)+ansi.StringWidth(badge)+2 > m.width {
 		nav = m.tabBar(true)
 	}
 	if badge == "" {

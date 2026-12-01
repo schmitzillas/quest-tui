@@ -82,3 +82,12 @@ func SignedDuration(seconds int64) string {
 		return HumanDuration(0)
 	}
 }
+
+// YearReview holds worked time for every day of a calendar year.
+type YearReview struct {
+	Year int         `json:"year"`
+	Days []ReviewDay `json:"days"` // January 1 to December 31
+	WorkTotals
+	WorkDays int       `json:"work_days"`
+	Best     ReviewDay `json:"best_day"`
+}

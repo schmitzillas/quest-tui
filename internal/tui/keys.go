@@ -127,8 +127,12 @@ func (m model) viewBindings() []binding {
 			{"j/k", "select", false}, {"h/l", "week", false}, {"u", "undo", true},
 		}
 	case tabReview:
-		return []binding{{"h/l", "week", true}, {"j/k", "scroll", true}, {"g", T("weekly goal"), true}, {"t", T("this week"), true},
-			{"c", "check long entries", true}}
+		if m.reviewYear {
+			return []binding{{"h/l", "day", true}, {"j/k", "week", true}, {"Enter", "open day", true}, {"[/]", "year", true},
+				{"y", "week review", true}, {"t", "today", false}}
+		}
+		return []binding{{"h/l", "week", true}, {"j/k", "scroll", true}, {"y", "year", true}, {"g", T("weekly goal"), true},
+			{"t", T("this week"), true}, {"c", "check long entries", true}}
 	}
 	return nil
 }
@@ -548,6 +552,30 @@ func (m *model) questKey(key string) {
 }
 
 func (m *model) reviewKey(key string) {
+	if key == "y" {
+		m.reviewYear, m.reportOffset = !m.reviewYear, 0
+		m.refresh()
+		return
+	}
+	if m.reviewYear {
+		switch key {
+		case "h", "left":
+			m.day = m.day.AddDate(0, 0, -1)
+		case "l", "right":
+			m.day = m.day.AddDate(0, 0, 1)
+		case "k", "up":
+			m.day = m.day.AddDate(0, 0, -7)
+		case "j", "down":
+			m.day = m.day.AddDate(0, 0, 7)
+		case "[":
+			m.day = m.day.AddDate(-1, 0, 0)
+		case "]":
+			m.day = m.day.AddDate(1, 0, 0)
+		case "enter":
+			m.openDay(m.day)
+		}
+		return
+	}
 	switch key {
 	case "j", "down":
 		m.reportOffset = min(m.reportOffset+1, m.reportMaxOffset())
