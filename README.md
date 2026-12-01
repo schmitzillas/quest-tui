@@ -2,6 +2,12 @@
 
 Local, keyboard-first goal planning and time tracking, inspired by Quest. Personal clean-room implementation, not affiliated with Quest.
 
+## Download
+
+Ready-made builds for Windows, macOS and Linux are on the [releases page](https://github.com/schmitzillas/quest-tui/releases). Each release lists which file to pick, and the macOS and Windows first-run steps (the binaries are not code-signed). Check downloads against `SHA256SUMS`.
+
+Maintainers publish a release by pushing a version tag: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions runs the tests on Linux, macOS and Windows, builds the archives with `scripts/dist.sh` and creates the release. `make dist VERSION=v0.1.0` builds the same archives locally.
+
 ## Requirements
 
 - Go 1.26+ (required by the pinned Bubble Tea and Lip Gloss releases)

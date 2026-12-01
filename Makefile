@@ -1,4 +1,4 @@
-.PHONY: build test run fmt install install-desktop uninstall-desktop
+.PHONY: build test run fmt install install-desktop uninstall-desktop dist
 
 PREFIX    ?= $(HOME)/.local
 BIN        = $(PREFIX)/bin/quest
@@ -14,6 +14,11 @@ test:
 	go test ./...
 fmt:
 	gofmt -w ./cmd ./internal
+
+# Release archives for Windows, macOS and Linux in dist/ (same as the GitHub release).
+VERSION ?= dev
+dist:
+	scripts/dist.sh $(VERSION)
 
 # Install the binary to ~/.local/bin (override with PREFIX=...).
 install:

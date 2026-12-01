@@ -17,6 +17,9 @@ import (
 	"github.com/schmitzillas/quest-tui/internal/tui"
 )
 
+// version is set at build time with -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "quest:", err)
@@ -38,6 +41,13 @@ func run(args []string) error {
 	rest := fs.Args()
 	if len(rest) > 0 && (rest[0] == "help" || rest[0] == "--help" || rest[0] == "-h") {
 		usage()
+		return nil
+	}
+	if len(rest) > 0 && (rest[0] == "version" || rest[0] == "--version") {
+		if *jsonOutput {
+			return (&commandOutput{json: true}).encode(map[string]string{"version": version})
+		}
+		fmt.Println("quest", version)
 		return nil
 	}
 	if *dbPath == "" {
@@ -604,6 +614,7 @@ func usage() {
   quest review [DATE]           Show weekly review
   quest review goal [20h]       Show or set the weekly Quest Work goal
   quest quest progress [ID]     Show total, weekly and task time
+  quest version                 Show the version
   quest lang [de|en|auto]       Show or set the TUI language
   quest theme [auto|neon|terminal|mono]  Show or set the TUI colors
   quest export [json|csv]       Export all saved records
