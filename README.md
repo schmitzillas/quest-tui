@@ -6,7 +6,7 @@ Local, keyboard-first goal planning and time tracking, inspired by Quest. Person
 
 Ready-made builds for Windows, macOS and Linux are on the [releases page](https://github.com/schmitzillas/quest-tui/releases). Each release lists which file to pick and the first-run steps (the binaries are not code-signed). Check downloads against `SHA256SUMS`.
 
-- **Windows**: `install.cmd` in the zip installs Mission for your user and adds a Start menu entry and a Windows Terminal profile, both with the Mission icon, plus `quest` on the `PATH`. `install.cmd -Uninstall` removes it.
+- **Windows**: `install.cmd` in the zip installs Mission for your user and adds a Start menu entry that opens Mission in its own window with its own taskbar button, a Windows Terminal profile with the Mission icon, plus `quest` on the `PATH`. `install.cmd -Uninstall` removes it.
 - **macOS**: the archive contains `Mission.app`, a launcher with the Mission icon for Launchpad, Spotlight and the Dock that opens Mission in Terminal (or the terminal named in `~/.config/mission/terminal`).
 - **Linux**: `make install-desktop` adds a launcher with the icon (see below).
 
@@ -37,6 +37,14 @@ make install-desktop   # installs ~/.local/bin/quest, the Mission icon and a lau
 ```
 
 The launcher opens your default terminal (`xdg-terminal-exec`) with the app ID `org.omarchy.mission`, so app launchers, window switchers and taskbars show the Mission icon (`assets/mission.svg`) instead of the terminal's, and the window is titled "Mission". On Omarchy, find it with Super+Space. `make uninstall-desktop` removes it.
+
+### Windows: own window, icon and taskbar button
+
+On Windows 11, a console program opens in Windows Terminal by default, so the taskbar shows the Terminal icon and groups Mission with every other terminal window. The Start menu entry from `install.cmd` avoids that: it opens Mission in its own console window (`conhost.exe`) with the Mission icon and its own taskbar identity. To pin it, right-click Mission in the Start menu and choose "Pin to taskbar".
+
+Without the installer, `quest.exe shortcut` creates the same Start menu entry for the `quest.exe` it runs from. The icon is `mission.ico` next to `quest.exe`, otherwise `%AppData%\quest-tui\mission.ico`, otherwise the icon embedded in `quest.exe`. `quest.exe shortcut --icon FILE.ico` copies another icon to `%AppData%\quest-tui\mission.ico`.
+
+Only one Mission window can be open at a time. Starting Mission again brings the open window to the front. CLI commands are not affected. Mission started inside Windows Terminal, for example from its "Mission" profile, keeps the Terminal icon.
 
 ## Quick start
 

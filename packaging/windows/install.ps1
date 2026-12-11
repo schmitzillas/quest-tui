@@ -2,7 +2,8 @@
 #   - copies quest.exe and the icon to %LOCALAPPDATA%\Programs\Mission
 #   - adds that folder to the user PATH, so `quest` works in any terminal
 #   - adds a "Mission" profile with icon to Windows Terminal
-#   - adds a "Mission" entry with icon to the Start menu
+#   - adds a "Mission" entry with icon to the Start menu; it opens Mission in its
+#     own window with its own taskbar button (one window at a time)
 # Run again to update. Remove everything with:  install.ps1 -Uninstall
 param([switch]$Uninstall)
 
@@ -57,23 +58,14 @@ $fragment = @{
 }
 $fragment | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fragmentDir 'mission.json') -Encoding UTF8
 
-# Start menu: open the Windows Terminal profile when available, otherwise quest.exe directly.
-$shell = New-Object -ComObject WScript.Shell
-$link = $shell.CreateShortcut($shortcut)
-$wt = Get-Command wt.exe -ErrorAction SilentlyContinue
-if ($wt) {
-    $link.TargetPath = $wt.Source
-    $link.Arguments  = '-p "Mission"'
-} else {
-    $link.TargetPath = $exe
-    $link.Arguments  = ''
-}
-$link.IconLocation     = "$icon,0"
-$link.Description      = 'Missions, plan, calendar and focus timer'
-$link.WorkingDirectory = $env:USERPROFILE
-$link.Save()
+# Start menu: Mission in its own window with the Mission icon and its own
+# taskbar button (not grouped under Windows Terminal). quest.exe writes the
+# shortcut because it needs an AppUserModelID, which WScript.Shell cannot set.
+& $exe shortcut
+if ($LASTEXITCODE -ne 0) { throw 'Could not create the Start menu entry.' }
 
 Write-Host 'Mission installed.'
 Write-Host '  Start menu: Mission'
-if ($wt) { Write-Host '  Windows Terminal: new profile "Mission" (restart Windows Terminal once)' }
+Write-Host '  Taskbar: right-click Mission in the Start menu, then "Pin to taskbar"'
+if (Get-Command wt.exe -ErrorAction SilentlyContinue) { Write-Host '  Windows Terminal: new profile "Mission" (restart Windows Terminal once)' }
 Write-Host '  Terminal command: quest (open a new terminal first)'

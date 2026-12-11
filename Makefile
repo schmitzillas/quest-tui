@@ -1,4 +1,4 @@
-.PHONY: build test run fmt install install-desktop uninstall-desktop dist
+.PHONY: build windows test run fmt install install-desktop uninstall-desktop dist
 
 PREFIX    ?= $(HOME)/.local
 BIN        = $(PREFIX)/bin/quest
@@ -8,6 +8,8 @@ APP_ID     = org.omarchy.mission
 
 build:
 	go build -o bin/quest ./cmd/quest
+windows:
+	GOOS=windows GOARCH=amd64 go build -o bin/quest.exe ./cmd/quest
 run:
 	go run ./cmd/quest
 test:
