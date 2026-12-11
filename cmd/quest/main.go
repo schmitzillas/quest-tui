@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ import (
 	"github.com/schmitzillas/quest-tui/internal/storage"
 	"github.com/schmitzillas/quest-tui/internal/tui"
 )
+
+var errAlreadyRunning = errors.New("quest is already running")
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -40,6 +43,10 @@ func run(args []string) error {
 		usage()
 		return nil
 	}
+	explicitDB := *dbPath
+	if len(rest) > 0 && rest[0] == "shortcut" {
+		return shortcutCommand(rest[1:], explicitDB)
+	}
 	if *dbPath == "" {
 		var err error
 		*dbPath, err = storage.DefaultPath()
@@ -59,6 +66,13 @@ func run(args []string) error {
 	}
 	if out.json && (len(rest) == 0 || rest[0] == "tui") {
 		return fmt.Errorf("--json requires a CLI command")
+	}
+	if len(rest) == 0 || rest[0] == "tui" {
+		release, err := prepareAppWindow()
+		defer release()
+		if errors.Is(err, errAlreadyRunning) {
+			return nil
+		}
 	}
 	db, err := storage.Open(*dbPath)
 	if err != nil {
@@ -545,5 +559,29 @@ func usage() {
   quest --db NEW restore FILE   Restore to an unused database path
   quest --json task list        Use JSON output for CLI commands
   quest --db /path/file.db ...  Override database path
+  quest shortcut [--icon FILE]  Windows: Start menu entry with own window and icon
 `)
+}
+
+func shortcutCommand(args []string, explicitDB string) error {
+	fs := flag.NewFlagSet("shortcut", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	icon := fs.String("icon", "", "path to an .ico file")
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("usage: quest shortcut [--icon FILE.ico]")
+	}
+	var extra []string
+	if explicitDB != "" {
+		abs, err := filepath.Abs(explicitDB)
+		if err != nil {
+			return err
+		}
+		extra = []string{"--db", abs}
+	}
+	lnk, err := createShortcut(*icon, extra)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Created", lnk)
+	return nil
 }

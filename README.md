@@ -18,6 +18,18 @@ go build -o quest ./cmd/quest
 
 `go run ./cmd/quest` also works. Data is stored under `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%AppData%` on Windows. The file is `quest-tui/quest.db` in each location. Override the path with `QUEST_DB=/path/quest.db` or `quest --db /path/quest.db`.
 
+### Windows: own window, icon and taskbar button
+
+On Windows 11, a console program opens in Windows Terminal by default, so the taskbar shows the Terminal icon and groups Quest with every other terminal window. To give Quest its own window:
+
+```powershell
+quest.exe shortcut --icon C:\Path\To\quest.ico
+```
+
+This creates `Quest` in the Start menu. It starts Quest in its own console window (`conhost.exe`) with your icon and its own taskbar identity. To pin it, right-click the Start entry and choose "Pin to taskbar". Remove any older, self-made Quest shortcut. The icon is copied to `%AppData%\quest-tui\quest.ico`. A `quest.ico` next to `quest.exe` also works. Without an icon, the shortcut uses the icon of `quest.exe`.
+
+Only one Quest window can be open at a time. Starting Quest again brings the open window to the front. CLI commands are not affected. Quest started inside Windows Terminal keeps the Terminal icon.
+
 ## Quick start
 
 ```sh
