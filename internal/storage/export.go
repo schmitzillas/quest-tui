@@ -12,6 +12,8 @@ var exportTables = []struct {
 	{"tasks", "id,quest_id,title,notes,day,start_at,estimate_min,priority,done,created_at,sort_position", "id"},
 	{"time_entries", "id,task_id,started_at,ended_at,seconds,focus_segment_id,quest_id", "id"},
 	{"recurrence_rules", "id,task_id,rule,next_day,anchor_day", "id"},
+	{"dependencies", "task_id,requires", "task_id,requires"},
+	{"imported_tasks", "source,external_id,task_id,baseline", "source,external_id"},
 	{"settings", "key,value", "key"},
 	{"time_blocks", "id,task_id,start_unix,end_unix", "id"},
 	{"recurrence_occurrences", "template_id,day,task_id", "template_id,day"},

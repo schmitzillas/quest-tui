@@ -60,7 +60,7 @@ func (m model) home() string {
 		}
 		return strings.Join(lines, "\n")
 	}
-	title := accent(localDate(m.day, "Monday, January 02")) + "\n" +
+	title := accent(localDate(m.day, "Monday, January 02")) + m.capacityLabel() + "\n" +
 		dim(T("Today ")) + text(domain.HumanDuration(m.todaySeconds)) + dim(T("  ·  Week ")) +
 		text(domain.HumanDuration(m.weekQuestTime)) + dim(" / "+domain.HumanDuration(m.weekGoalSeconds)) +
 		"  " + m.goalMeter(12)
@@ -211,6 +211,12 @@ func (m model) taskLine(t domain.Task, index int) string {
 		mark = "✓"
 	} else if t.Recurring {
 		mark = "↻"
+	}
+	if len(m.blocked[t.ID]) > 0 && !t.Done {
+		mark = "!"
+	}
+	if m.marked[t.ID] {
+		mark = "◆"
 	}
 	cursor := "  "
 	name := text(singleLine(t.Title))

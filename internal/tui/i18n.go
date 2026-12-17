@@ -109,6 +109,9 @@ var germanErrors = map[string]string{
 }
 
 var german = map[string]string{
+	"Busy":          "Belegt",
+	"Auto-plan day": "Tag automatisch planen", "Batch actions": "Mehrfachauswahl", "Mark task": "Aufgabe markieren", "Reschedule overdue tasks": "Überfällige Aufgaben neu planen", "Saved filters": "Gespeicherte Filter", "Weekly trends": "Wochentrends", "Welcome": "Willkommen", "Zen focus": "Zen-Modus",
+	"Plan your first day": "Plane deinen ersten Tag", "Enter to edit a sample task": "Enter zum Bearbeiten einer Beispielaufgabe", "Plan my week": "Meine Woche planen", "Mark tasks first": "Zuerst Aufgaben markieren", "High priority": "Hohe Priorität", "Blocked": "Blockiert", "Save current search": "Aktuelle Suche speichern", "free": "frei", "Waiting": "Wartend", "Nothing to schedule": "Keine Aufgaben einzuplanen", "Week     Planned / Actual     Difference": "Woche    Plan / Ist     Differenz", "Estimate / Actual": "Schätzung / Ist", "No undo": "Nicht rückgängig zu machen",
 	// Views
 	"HOME": "START", "PLAN": "PLAN", "CALENDAR": "KALENDER", "FOCUS": "FOKUS", "QUESTS": "MISSIONEN", "REVIEW": "RÜCKBLICK",
 	"View": "Ansicht", "Command": "Befehl", "Task": "Task", "Quest": "Mission",

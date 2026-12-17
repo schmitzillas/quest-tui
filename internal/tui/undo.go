@@ -35,10 +35,10 @@ func (m *model) undoLast() {
 		return
 	}
 	last := m.history[len(m.history)-1]
-	m.history = m.history[:len(m.history)-1]
 	if err := last.run(); err != nil {
 		m.message = T("Undo failed: ") + errText(err)
 	} else {
+		m.history = m.history[:len(m.history)-1]
 		m.message = T("Undone: ") + last.label
 	}
 	m.refresh()
