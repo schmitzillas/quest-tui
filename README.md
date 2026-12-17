@@ -1,6 +1,46 @@
-# Quest TUI
+# Mission
+
+Mission uses the `quest` command and preserves the existing Quest TUI data paths.
 
 Local, keyboard-first goal planning and time tracking, inspired by Quest. Personal clean-room implementation, not affiliated with Quest.
+
+## Planning and shortcuts
+
+Open the command palette with Ctrl+K. Search for tasks, quests or commands. On an empty first launch, Enter opens an editable sample and Esc skips it.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+P | Preview the selected day. Enter applies the proposal, Esc cancels. |
+| Ctrl+R | Also consider overdue unfinished tasks, excluding past recurring occurrences. |
+| Alt+M, Ctrl+B | Mark tasks in Home or Plan, then open batch actions. Enter a date (YYYY-MM-DD), # plus a quest ID or `delete`. Deletion requires confirmation and has no undo. |
+| Ctrl+Z | Enter Zen mode for the active focus or start the selected task. Space pauses or resumes. Esc leaves the timer running. |
+| Ctrl+Y | Filter open tasks by week, short duration, positive priority or blockers. Press 5 then 6–9 to save the current title search. Press 6–9 to recall it. |
+| Ctrl+G | Compare weekly totals, quest time and individual estimates with actual time. |
+
+Home shows remaining estimates against eight hours less imported appointments. Planning fills 09:00–17:00 local time, prioritizing higher priority and then older dates. It skips past minutes, scheduled blocks, imported events and blocked tasks. An unknown duration uses 30 minutes. Tasks that do not fit remain pending. Batch moves clear start times and leave independent calendar blocks intact. Batch changes and auto-planning are transactional and outside the undo history.
+
+### Local integrations
+
+```sh
+quest plan 2027-01-15 --roll          # preview
+quest plan 2027-01-15 --roll --apply  # recalculate and apply
+quest depends 2 1                    # task 2 waits for task 1
+quest blocked
+quest unblock 2 1                    # remove before deleting either task
+quest template save writing 1
+quest template use writing tomorrow
+quest git-link 1 HEAD                # append a local commit hash to task notes
+quest busy meetings.csv
+quest sync personal tasks.csv
+```
+
+Git links use the current repository. Book time on the linked task using focus or log. The task determines the quest. Calendar import replaces the previous busy list. Use headerless CSV with RFC 3339 start and end, e.g. `2027-01-15T10:00:00+01:00,2027-01-15T11:00:00+01:00`. An empty file clears the list.
+
+Task sync is a one-way import. Use headerless CSV with stable external key, title, optional date, minutes and completion flag, e.g. `ext-1,Write draft,2027-01-15,45,false`. Repeat with the same source name to merge. Missing rows are retained. Conflicting edits cancel the whole import. No background network access is needed.
+
+### Automatic snapshots
+
+On startup with an existing database, Mission saves a daily snapshot under `<database>.backups/` and keeps seven dates. Reserve that folder for Mission. A backup failure prints a warning and allows startup. Set `MISSION_BACKUP=off` to opt out. Use `quest --db NEW_DATABASE restore SNAPSHOT` to recover.
 
 ## Download
 
@@ -44,7 +84,7 @@ On Windows 11, a console program opens in Windows Terminal by default, so the ta
 
 Without the installer, `quest.exe shortcut` creates the same Start menu entry for the `quest.exe` it runs from. The icon is `mission.ico` next to `quest.exe`, otherwise `%AppData%\quest-tui\mission.ico`, otherwise the icon embedded in `quest.exe`. `quest.exe shortcut --icon FILE.ico` copies another icon to `%AppData%\quest-tui\mission.ico`.
 
-Only one Mission window can be open at a time. Starting Mission again brings the open window to the front. CLI commands are not affected. Mission started inside Windows Terminal, for example from its "Mission" profile, keeps the Terminal icon.
+Only one Mission window can be open at a time. Starting Mission again brings the open window to the front. CLI commands are not affected. Starting `quest.exe` or `quest tui` in Windows Terminal, including the Mission profile, opens a dedicated console with the Mission icon. A visible classic console uses the icon in place. Set `$env:MISSION_IN_PLACE = "1"` in PowerShell to stay in a shared terminal instead. In that mode the taskbar retains the terminal host’s icon.
 
 ## Quick start
 

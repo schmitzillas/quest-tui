@@ -103,10 +103,14 @@ func (d *DB) changeEntry(id int64, change func(*sql.Tx) error) (func() error, er
 	if err := change(tx); err != nil {
 		return nil, err
 	}
+	after, err := readRows(tx, "time_entries", "id=?1", id)
+	if err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return func() error { return d.writeRows([]rowSet{before}) }, nil
+	return func() error { return d.restoreEntry(id, before, after) }, nil
 }
 
 // StopFocusAt ends the active session as if it had been stopped at `at`, for a

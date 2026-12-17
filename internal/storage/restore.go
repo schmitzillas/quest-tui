@@ -3,6 +3,7 @@ package storage
 import (
 	"database/sql"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ type rowSet struct {
 // taskRows lists every row a task deletion removes or changes, in restore order.
 var taskRows = []struct{ table, where string }{
 	{"tasks", "id=?1"},
+	{"imported_tasks", "task_id=?1"},
 	{"recurrence_rules", "task_id=?1"},
 	{"recurrence_occurrences", "template_id=?1 OR task_id=?1"},
 	{"time_blocks", "task_id=?1"},
@@ -73,19 +75,48 @@ func readRows(tx *sql.Tx, table, where string, id int64) (rowSet, error) {
 	return set, rows.Err()
 }
 
+func (d *DB) restoreEntry(id int64, before, after rowSet) error {
+	tx, e := d.Conn.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	current, e := readRows(tx, "time_entries", "id=?1", id)
+	if e != nil {
+		return e
+	}
+	if !reflect.DeepEqual(current, after) {
+		return fmt.Errorf("work entry changed since edit")
+	}
+	if len(after.rows) > 0 {
+		if _, e = tx.Exec("DELETE FROM time_entries WHERE id=?", id); e != nil {
+			return e
+		}
+	}
+	return insertRows(tx, []rowSet{before})
+}
 func (d *DB) writeRows(sets []rowSet) error {
 	tx, err := d.Conn.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	return insertRows(tx, sets)
+}
+func insertRows(tx *sql.Tx, sets []rowSet) error {
 	for _, set := range sets {
 		if len(set.rows) == 0 {
 			continue
 		}
 		marks := strings.TrimSuffix(strings.Repeat("?,", len(set.columns)), ",")
-		query := `INSERT OR REPLACE INTO ` + set.table + `(` + strings.Join(set.columns, ",") + `) VALUES(` + marks + `)`
+		query := `INSERT INTO ` + set.table + `(` + strings.Join(set.columns, ",") + `) VALUES(` + marks + `)`
 		for _, row := range set.rows {
+			// Deleting an occurrence leaves its slot with a NULL task.
+			if set.table == "recurrence_occurrences" {
+				if _, err := tx.Exec("DELETE FROM recurrence_occurrences WHERE template_id=? AND day=? AND task_id IS NULL", row[0], row[1]); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.Exec(query, row...); err != nil {
 				return fmt.Errorf("restore %s: %w", set.table, err)
 			}

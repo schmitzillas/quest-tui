@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -38,6 +39,7 @@ var (
 	procGetClassNameW               = user32.NewProc("GetClassNameW")
 	procSetForegroundWindow         = user32.NewProc("SetForegroundWindow")
 	procShowWindow                  = user32.NewProc("ShowWindow")
+	procIsWindowVisible             = user32.NewProc("IsWindowVisible")
 	procIsIconic                    = user32.NewProc("IsIconic")
 	procSendMessageW                = user32.NewProc("SendMessageW")
 	procLoadImageW                  = user32.NewProc("LoadImageW")
@@ -83,7 +85,27 @@ const (
 // prepareAppWindow makes sure only one Mission TUI runs. When another one is
 // already open, it brings that window to the front and returns errAlreadyRunning.
 // In a classic console window it sets title, icon and taskbar identity.
-func prepareAppWindow() (func(), error) {
+func prepareAppWindow(args []string) (func(), error) {
+	// A pseudoconsole has no visible window that Mission can brand. Launch
+	// before taking the instance mutex so the new process can acquire it.
+	dedicated := os.Getenv("MISSION_HOSTED") == "1"
+	hwnd := classicConsoleWindow()
+	if dedicated && hwnd == 0 {
+		return func() {}, fmt.Errorf("Mission console window unavailable")
+	}
+	id, _ := windows.UTF16PtrFromString(appID)
+	shell32.NewProc("SetCurrentProcessExplicitAppUserModelID").Call(uintptr(unsafe.Pointer(id)))
+	if hwnd == 0 && os.Getenv("MISSION_IN_PLACE") != "1" {
+		exe, err := executablePath()
+		if err != nil {
+			return func() {}, err
+		}
+		if err := launchMission(exe, args); err != nil {
+			return func() {}, fmt.Errorf("open Mission window: %w (set MISSION_IN_PLACE=1 to stay in this terminal)", err)
+		}
+
+		return func() {}, errWindowLaunched
+	}
 	name, _ := windows.UTF16PtrFromString(mutexName)
 	mutex, err := windows.CreateMutex(nil, false, name)
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
@@ -93,26 +115,90 @@ func prepareAppWindow() (func(), error) {
 		focusExistingWindow()
 		return func() {}, errAlreadyRunning
 	}
-	if err != nil {
-		return func() {}, nil // single-instance is best effort
-	}
+	// Window initialization must also run when the mutex is unavailable.
 	title, _ := windows.UTF16PtrFromString(appName)
 	procSetConsoleTitleW.Call(uintptr(unsafe.Pointer(title)))
 
-	cleanup := func() { windows.CloseHandle(mutex) }
-	hwnd := classicConsoleWindow()
+	cleanup := func() {
+		if mutex != 0 {
+			windows.CloseHandle(mutex)
+		}
+	}
 	if hwnd == 0 {
 		// Windows Terminal or another host: its window, icon and taskbar
 		// button belong to the terminal, not to Mission.
 		return cleanup, nil
 	}
+	// Explorer, pinned shortcuts and the Start menu can also start a
+	// standalone console directly without going through launchMission.
+	if !dedicated && os.Getenv("MISSION_IN_PLACE") != "1" {
+		var pid uint32
+		count, _, _ := kernel32.NewProc("GetConsoleProcessList").Call(uintptr(unsafe.Pointer(&pid)), 1)
+		dedicated = count == 1 && pid == uint32(os.Getpid())
+	}
+	// A visible host may already have registered its default button with Explorer.
+	// Re-show dedicated windows only after identity and both icons are ready.
+	if dedicated {
+		procShowWindow.Call(hwnd, windows.SW_HIDE)
+	}
 	icon := findIcon()
-	setWindowIcon(hwnd, icon)
 	setWindowIdentity(hwnd, icon, false)
+	restoreIcon := setWindowIcon(hwnd, icon)
+	if dedicated {
+		procShowWindow.Call(hwnd, windows.SW_SHOW)
+		procSetForegroundWindow.Call(hwnd)
+	}
 	return func() {
+		if dedicated {
+			procShowWindow.Call(hwnd, windows.SW_HIDE)
+		}
 		setWindowIdentity(hwnd, "", true)
+		restoreIcon()
 		cleanup()
 	}, nil
+}
+
+// Use a clean STARTUPINFO. Redirected standard handles from os/exec
+// can cause conhost to exit successfully without starting its client.
+func launchMission(exe string, args []string) error {
+	app, e := windows.UTF16PtrFromString(conhostPath())
+	if e != nil {
+		return e
+	}
+	line, e := windows.UTF16PtrFromString(relaunchCommand(exe, args))
+	if e != nil {
+		return e
+	}
+	env := []string{"MISSION_IN_PLACE=1", "MISSION_HOSTED=1"}
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if !strings.EqualFold(key, "MISSION_IN_PLACE") && !strings.EqualFold(key, "MISSION_HOSTED") {
+			env = append(env, entry)
+		}
+	}
+	sort.Slice(env, func(i, j int) bool { return strings.ToUpper(env[i]) < strings.ToUpper(env[j]) })
+	var block []uint16
+	for _, s := range env {
+		u, e := windows.UTF16FromString(s)
+		if e != nil {
+			return e
+		}
+		block = append(block, u...)
+	}
+	block = append(block, 0)
+	var si windows.StartupInfo
+	si.Cb = uint32(unsafe.Sizeof(si))
+	const startfTitleIsAppID = 0x1000
+	si.Title, _ = windows.UTF16PtrFromString(appID)
+	si.Flags = windows.STARTF_USESHOWWINDOW | startfTitleIsAppID
+	si.ShowWindow = windows.SW_HIDE
+	var pi windows.ProcessInformation
+	if e := windows.CreateProcess(app, line, nil, nil, false, windows.CREATE_UNICODE_ENVIRONMENT, &block[0], nil, &si, &pi); e != nil {
+		return e
+	}
+	windows.CloseHandle(pi.Thread)
+	windows.CloseHandle(pi.Process)
+	return nil
 }
 
 func focusExistingWindow() {
@@ -133,6 +219,9 @@ func focusExistingWindow() {
 func classicConsoleWindow() uintptr {
 	hwnd, _, _ := procGetConsoleWindow.Call()
 	if hwnd == 0 {
+		return 0
+	}
+	if visible, _, _ := procIsWindowVisible.Call(hwnd); visible == 0 && os.Getenv("MISSION_HOSTED") != "1" {
 		return 0
 	}
 	buf := make([]uint16, 64)
@@ -181,7 +270,7 @@ func findIcon() string {
 	return ""
 }
 
-func setWindowIcon(hwnd uintptr, icon string) {
+func setWindowIcon(hwnd uintptr, icon string) func() {
 	const (
 		wmSetIcon      = 0x0080
 		iconSmall      = 0
@@ -197,15 +286,25 @@ func setWindowIcon(hwnd uintptr, icon string) {
 		size := func(metric uintptr) uintptr { v, _, _ := procGetSystemMetrics.Call(metric); return v }
 		big, _, _ = procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, size(smCxIcon), size(smCxIcon), lrLoadFromFile)
 		small, _, _ = procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, size(smCxSmIcon), size(smCxSmIcon), lrLoadFromFile)
-	} else if exe, err := executablePath(); err == nil {
+	}
+	if exe, err := executablePath(); err == nil && (big == 0 || small == 0) {
 		p, _ := windows.UTF16PtrFromString(exe)
 		procExtractIconExW.Call(uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&big)), uintptr(unsafe.Pointer(&small)), 1)
 	}
+	var oldBig, oldSmall uintptr
 	if big != 0 {
-		procSendMessageW.Call(hwnd, wmSetIcon, iconBig, big)
+		oldBig, _, _ = procSendMessageW.Call(hwnd, wmSetIcon, iconBig, big)
 	}
 	if small != 0 {
-		procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, small)
+		oldSmall, _, _ = procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, small)
+	}
+	return func() {
+		if big != 0 {
+			procSendMessageW.Call(hwnd, wmSetIcon, iconBig, oldBig)
+		}
+		if small != 0 {
+			procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, oldSmall)
+		}
 	}
 }
 

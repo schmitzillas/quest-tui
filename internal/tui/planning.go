@@ -56,6 +56,19 @@ func (m *model) loadCalendar() {
 	}
 	from := domain.WeekStart(m.day)
 	m.calendarItems, m.calendarErr = m.db.CalendarItems(from, from.AddDate(0, 0, 7))
+	if m.calendarErr != nil {
+		return
+	}
+	busy, err := m.svc.BusyTimes()
+	if err != nil {
+		m.calendarErr = err
+		return
+	}
+	for _, b := range busy {
+		if b.End.After(from) && b.Start.Before(from.AddDate(0, 0, 7)) {
+			m.calendarItems = append(m.calendarItems, domain.CalendarItem{TimeBlock: domain.TimeBlock{Start: b.Start, End: b.End}, Title: T("Busy")})
+		}
+	}
 	// Preserve the schedule of tasks created before independent blocks existed.
 	for _, task := range m.tasks {
 		if task.StartAt == "" {
@@ -180,7 +193,8 @@ func (m model) selectedCalendarItem() (domain.CalendarItem, bool) {
 	if len(items) == 0 {
 		return domain.CalendarItem{}, false
 	}
-	return items[m.calendarOverlap%len(items)], true
+	item := items[m.calendarOverlap%len(items)]
+	return item, item.TaskID != 0
 }
 
 // selectedCalendarBlock is the selected entry when it is a planned block.

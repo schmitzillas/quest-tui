@@ -159,6 +159,7 @@ func (m model) helpLines() []string {
 	for _, b := range m.viewBindings() {
 		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(T(b.label)))
 	}
+	lines = append(lines, "", "  Ctrl+P Plan · Ctrl+R Reschedule · Ctrl+Z Zen", "  Alt+M Mark · Ctrl+B Batch · Ctrl+G Trends · Ctrl+Y Filters")
 	lines = append(lines, "", section(T("Everywhere")))
 	for _, b := range globalBindings {
 		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(T(b.label)))
@@ -252,6 +253,10 @@ func (m *model) submitInput() {
 // handleKey dispatches a key press: global keys first, then the current view.
 func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
+	if tool, ok := map[string]string{"ctrl+p": "plan", "ctrl+r": "roll", "ctrl+z": "zen", "ctrl+b": "batch", "ctrl+g": "trends", "alt+m": "mark", "ctrl+y": "saved"}[key]; ok {
+		m.openTool(tool)
+		return m, nil
+	}
 	oldTab, oldDay := m.tab, m.day.Format(service.DayLayout)
 	switch key {
 	case "ctrl+c", "q":

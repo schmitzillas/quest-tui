@@ -180,6 +180,11 @@ var migrations = [][]string{
 		`INSERT INTO settings(key,value) VALUES('weekly_goal_minutes','1200') ON CONFLICT(key) DO NOTHING`,
 		`PRAGMA user_version = 4`,
 	},
+	{
+		`CREATE TABLE dependencies(task_id INTEGER REFERENCES tasks(id) ON DELETE RESTRICT, requires INTEGER REFERENCES tasks(id) ON DELETE RESTRICT, PRIMARY KEY(task_id,requires))`,
+		`CREATE TABLE imported_tasks(source TEXT, external_id TEXT, task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE, baseline TEXT NOT NULL, PRIMARY KEY(source,external_id))`,
+		`PRAGMA user_version = 5`,
+	},
 }
 
 func (d *DB) Close() error { return d.Conn.Close() }

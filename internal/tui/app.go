@@ -19,6 +19,9 @@ import (
 var tabs = []string{"HOME", "PLAN", "CALENDAR", "FOCUS", "QUESTS", "REVIEW"}
 
 type model struct {
+	panel           *toolPanel
+	marked          map[int64]bool
+	blocked         map[int64][]int64
 	db              *storage.DB
 	svc             service.Service
 	width, height   int
@@ -96,6 +99,15 @@ func Run(db *storage.DB) error {
 	if err := m.load(); err != nil {
 		return err
 	}
+	if len(m.tasks) == 0 {
+		seen, e := db.Setting("welcome")
+		if e != nil {
+			return e
+		}
+		if seen == "" {
+			m.openTool("welcome")
+		}
+	}
 	_, err = tea.NewProgram(m).Run()
 	return err
 }
@@ -120,6 +132,10 @@ func (m *model) load() error {
 	tasks, err := m.svc.Tasks("", through)
 	if err != nil {
 		return fmt.Errorf("load tasks: %w", err)
+	}
+	m.blocked, err = m.db.Blocked()
+	if err != nil {
+		return err
 	}
 	quests, err := m.db.Quests()
 	if err != nil {
@@ -211,6 +227,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Time(msg)
 		if m.tab == tabFocus || (m.hasFocus && m.now.Second()%5 == 0) {
 			m.refreshFocus()
+			if m.panel != nil && m.panel.kind == "zen" && !m.hasFocus {
+				m.panel = nil
+			}
 		}
 		m.expireMessage()
 		return m, tick()
@@ -232,9 +251,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		adaptToBackground(msg.IsDark())
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		if m.panel != nil {
+			return m, nil
+		}
 		return m.updateMouse(msg)
 	case tea.KeyPressMsg:
 		key := msg.String()
+		if m.panel != nil {
+			return m.toolKey(msg)
+		}
 		switch {
 		case m.palette != nil:
 			return m.updatePalette(msg)
@@ -351,6 +376,9 @@ func (m model) View() tea.View {
 		body, footer = m.helpView(), m.keyHints([][2]string{{"j/k", "scroll"}, {"Esc", "close"}})
 	case m.form != nil:
 		body = m.form.view(m)
+	}
+	if m.panel != nil {
+		nav, body, footer = m.toolView()
 	}
 	content := m.zones.scan(m.fitView(nav, body, footer))
 	v := tea.NewView(content)

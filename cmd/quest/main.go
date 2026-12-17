@@ -21,6 +21,7 @@ import (
 
 // version is set at build time with -ldflags "-X main.version=v1.2.3".
 var version = "dev"
+var errWindowLaunched = errors.New("Mission launched in a separate console")
 var errAlreadyRunning = errors.New("quest is already running")
 
 func main() {
@@ -78,17 +79,26 @@ func run(args []string) error {
 		return fmt.Errorf("--json requires a CLI command")
 	}
 	if len(rest) == 0 || rest[0] == "tui" {
-		release, err := prepareAppWindow()
+		release, err := prepareAppWindow(args)
 		defer release()
-		if errors.Is(err, errAlreadyRunning) {
+		if errors.Is(err, errAlreadyRunning) || errors.Is(err, errWindowLaunched) {
 			return nil
 		}
+		if err != nil {
+			return err
+		}
 	}
+	info, _ := os.Stat(*dbPath)
 	db, err := storage.Open(*dbPath)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	if info != nil && info.Size() > 0 && os.Getenv("MISSION_BACKUP") != "off" {
+		if e := db.DailyBackup(*dbPath, time.Now()); e != nil {
+			fmt.Fprintln(os.Stderr, "Mission backup:", e)
+		}
+	}
 	if len(rest) == 0 {
 		return tui.Run(db)
 	}
@@ -104,6 +114,8 @@ func command(svc service.Service, out *commandOutput, dbPath string, rest []stri
 	cmd := rest[0]
 	p := rest[1:]
 	switch cmd {
+	case "plan", "depends", "unblock", "blocked", "template", "busy", "sync", "git-link":
+		return toolsCommand(svc, out, cmd, p)
 	case "tui":
 		return tui.Run(db)
 	case "today", "tasks":
@@ -669,6 +681,10 @@ func usage() {
   quest lang [de|en|auto]       Show or set the TUI language
   quest theme [auto|neon|terminal|mono]  Show or set the TUI colors
   quest export [json|csv]       Export all saved records
+  quest plan DAY [--roll] [--apply]
+  quest depends TASK REQUIRES | unblock TASK REQUIRES | blocked
+  quest template save NAME ID | template use NAME DAY
+  quest busy FILE.csv | sync SOURCE FILE.csv | git-link TASK [REF]
   quest backup [FILE]           Create a SQLite snapshot
   quest --db NEW restore FILE   Restore to an unused database path
   quest --json task list        Use JSON output for CLI commands
