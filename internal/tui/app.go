@@ -20,6 +20,7 @@ var tabs = []string{"HOME", "PLAN", "CALENDAR", "FOCUS", "QUESTS", "REVIEW"}
 
 type model struct {
 	panel           *toolPanel
+	questOpen       map[int64]questTasks // Quests view: open tasks per quest
 	marked          map[int64]bool
 	blocked         map[int64][]int64
 	db              *storage.DB
@@ -162,6 +163,11 @@ func (m *model) load() error {
 		if err != nil {
 			return fmt.Errorf("load quest progress: %w", err)
 		}
+		all, err := m.db.Tasks("")
+		if err != nil {
+			return fmt.Errorf("load quest tasks: %w", err)
+		}
+		m.questOpen = openByQuest(all)
 	}
 	m.tasks, m.quests = tasks, quests
 	m.active, m.hasFocus = active, hasFocus
@@ -252,7 +258,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		adaptToBackground(msg.IsDark())
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
 		if m.panel != nil {
-			return m, nil
+			return m.toolMouse(msg)
 		}
 		return m.updateMouse(msg)
 	case tea.KeyPressMsg:
@@ -310,8 +316,15 @@ func (m model) selected() (domain.Task, bool) {
 		}
 		return domain.Task{}, false
 	case tabFocus:
+		if !m.hasFocus {
+			candidates := m.focusCandidates()
+			if m.selection < len(candidates) {
+				return candidates[m.selection], true
+			}
+			return domain.Task{}, false
+		}
 		for _, task := range m.tasks {
-			if m.hasFocus && task.ID == m.active.TaskID {
+			if task.ID == m.active.TaskID {
 				return task, true
 			}
 		}
@@ -473,6 +486,9 @@ func (m model) fitView(nav, body, footer string) string {
 	head := []string{nav, rule(width)}
 	if height >= 12 {
 		head = append(head, "")
+	}
+	if nav == "" {
+		head = nil // Zen mode: nothing but the timer
 	}
 	tail := strings.Split(footer, "\n")
 	if len(tail) >= height-len(head) {

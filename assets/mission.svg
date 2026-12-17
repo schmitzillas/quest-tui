@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <title>Mission</title>
-  <rect width="256" height="256" rx="56" fill="#060C21"/>
-  <!-- At 16 px the ring and the gap around the dot remain distinct. -->
-  <circle cx="128" cy="108" r="72" fill="none" stroke="#FF791B" stroke-width="32"/>
-  <circle cx="128" cy="108" r="36" fill="#FF8A28"/>
-  <rect x="32" y="208" width="192" height="24" rx="12" fill="#16F3DC"/>
+  <!-- Colors are the neon theme's: panel #0A1418, orange #FF8A3D, amber #FFB454, teal #2CE5D9. -->
+  <rect width="256" height="256" rx="56" fill="#0A1418"/>
+  <!-- At 16 px the ring, the gap and the dot stay apart: the gap is 1.5 px there. Centre and bar sit on the 16 px grid. -->
+  <circle cx="128" cy="112" r="70" fill="none" stroke="#FF8A3D" stroke-width="28"/>
+  <circle cx="128" cy="112" r="30" fill="#FFB454"/>
+  <rect x="40" y="208" width="176" height="16" rx="8" fill="#2CE5D9"/>
 </svg>

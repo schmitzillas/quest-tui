@@ -15,6 +15,7 @@ type moveState struct {
 	target time.Time
 	inbox  bool
 	block  *domain.CalendarItem // set when moving a calendar block instead of a task
+	batch  *toolPanel           // set when moving the marked tasks together
 }
 
 func (m *model) beginMove(target time.Time) {
@@ -56,6 +57,13 @@ func (m model) updateMover(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			day = ""
 		}
 		m.mover = nil
+		if mv.batch != nil {
+			for i := range mv.batch.tasks {
+				mv.batch.tasks[i].Day, mv.batch.tasks[i].StartAt = day, ""
+			}
+			m.applyBatch(mv.batch, "move")
+			break
+		}
 		if mv.block != nil {
 			from := mv.block.Start.In(m.day.Location())
 			days := civilDays(from, mv.target)

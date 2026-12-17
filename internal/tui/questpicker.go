@@ -19,6 +19,7 @@ type questPickerState struct {
 	index    int
 	forForm  bool // fill the edit form's quest field instead of saving directly
 	progress map[int64]int64
+	batch    *toolPanel // set when assigning the marked tasks together
 }
 
 // openQuestPicker starts the picker for task; forForm writes the choice into the open edit form.
@@ -91,6 +92,17 @@ func (m *model) applyQuest(p *questPickerState, quest domain.Quest) {
 			}
 			m.form.index, m.form.cursor = questField, utf8.RuneCountInString(field.value)
 		}
+		return
+	}
+	if p.batch != nil {
+		for i := range p.batch.tasks {
+			p.batch.tasks[i].QuestID = nil
+			if quest.ID != 0 {
+				id := quest.ID
+				p.batch.tasks[i].QuestID = &id
+			}
+		}
+		m.applyBatch(p.batch, "assign")
 		return
 	}
 	before := p.task

@@ -10,14 +10,16 @@ Open the command palette with Ctrl+K. Search for tasks, quests or commands. On a
 
 | Keys | Action |
 | --- | --- |
-| Ctrl+P | Preview the selected day. Enter applies the proposal, Esc cancels. |
+| Ctrl+P | Preview the selected day. Enter applies the proposal, Esc cancels. The preview names tasks it could not place and why. |
 | Ctrl+R | Also consider overdue unfinished tasks, excluding past recurring occurrences. |
-| Alt+M, Ctrl+B | Mark tasks in Home or Plan, then open batch actions. Enter a date (YYYY-MM-DD), # plus a quest ID or `delete`. Deletion requires confirmation and has no undo. |
-| Ctrl+Z | Enter Zen mode for the active focus or start the selected task. Space pauses or resumes. Esc leaves the timer running. |
-| Ctrl+Y | Filter open tasks by week, short duration, positive priority or blockers. Press 5 then 6–9 to save the current title search. Press 6–9 to recall it. |
-| Ctrl+G | Compare weekly totals, quest time and individual estimates with actual time. |
+| M (Alt+M), B (Ctrl+B) | Mark tasks in Home or Plan (▪ next to the task), then open batch actions: `m` moves them with the usual move dialog, `#` assigns a quest with the quest picker, `x` deletes them after confirmation and `c` clears the marks. |
+| Z (Ctrl+Z) | Enter Zen mode for the active focus or start the selected task. Space pauses or resumes. Esc leaves the timer running. |
+| Ctrl+Y | Filter open tasks by week, short duration, positive priority or blockers. Press `s` then 6–9 to save the current title search. Press 6–9 to recall it. |
+| Ctrl+G | Open the weekly review: weekly totals, quest time and estimates against actual time. |
 
-Home shows remaining estimates against eight hours less imported appointments. Planning fills 09:00–17:00 local time, prioritizing higher priority and then older dates. It skips past minutes, scheduled blocks, imported events and blocked tasks. An unknown duration uses 30 minutes. Tasks that do not fit remain pending. Batch moves clear start times and leave independent calendar blocks intact. Batch changes and auto-planning are transactional and outside the undo history.
+Home shows how much of the day is planned against eight hours less imported appointments, and lists the inbox below the day's tasks. Blocked tasks show ⊘ and what they wait for. Planning fills 09:00–17:00 local time, prioritizing higher priority and then older dates. It skips past minutes, scheduled blocks, imported events and blocked tasks. An unknown duration uses 30 minutes. Tasks that do not fit remain pending. Batch moves clear start times and leave independent calendar blocks intact. Batch changes and auto-planning are transactional. Moves, quest changes and applied plans can be undone with `u`; batch deletion cannot.
+
+Imported appointments appear as ░ Busy in the timeline and calendar.
 
 ### Local integrations
 

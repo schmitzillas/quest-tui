@@ -36,7 +36,8 @@ func (m model) plan() string {
 	}
 	first, count, width := m.weekColumns(m.width-inboxWidth, 16)
 	height := max(6, m.bodyHeight()-2)
-	limit := max(1, height-7)
+	// Border, heading, day total and the range line leave the rest for tasks.
+	limit := max(1, height-5)
 	columns := make([]string, 0, count+1)
 	if inboxWidth > 0 || m.planInbox {
 		if inboxWidth == 0 {
@@ -86,31 +87,49 @@ func (m model) matchesSearch(task domain.Task) bool {
 
 // planColumn renders one boxed task list; selected marks the column holding the cursor.
 func (m model) planColumn(column string, heading string, tasks []domain.Task, width, height, limit int, selected bool) string {
-	inner := boxInner(width)
-	lines := []string{heading, ""}
+	inner := max(1, width-4)
+	lines := []string{heading, dim(ansi.Truncate(planTotal(tasks), inner, ""))}
 	start, end := 0, min(len(tasks), limit)
 	if selected {
 		start, end = m.visibleRange(len(tasks), limit)
 	}
+	// Titles take two lines when every task of the column still fits.
+	wrap := 2*len(tasks) <= limit
 	for index := start; index < end; index++ {
 		task := tasks[index]
 		marker := "○"
 		switch {
 		case task.Done:
 			marker = "✓"
+		case len(m.blocked[task.ID]) > 0:
+			marker = blockedGlyph
 		case task.Recurring:
 			marker = "↻"
 		}
-		title := ansi.Truncate(singleLine(task.Title), max(1, inner-2), "…")
-		name := text(title)
+		title := singleLine(task.Title)
+		rows := []string{ansi.Truncate(title, max(1, inner-2), "…")}
+		if wrap && ansi.StringWidth(title) > inner-2 {
+			wrapped := strings.Split(ansi.Wordwrap(title, max(1, inner-2), ""), "\n")
+			rows = []string{ansi.Truncate(wrapped[0], max(1, inner-2), "…")}
+			if len(wrapped) > 1 {
+				rows = append(rows, ansi.Truncate(strings.Join(wrapped[1:], " "), max(1, inner-2), "…"))
+			}
+		}
+		paint := text
 		switch {
 		case selected && index == m.selection:
-			name = accent(title)
+			paint = accent
 		case task.Done:
-			name = dim(title)
+			paint = dim
 		}
 		dot := m.mark(fmt.Sprintf("done:%d", task.ID), lipgloss.NewStyle().Foreground(m.taskQuestColor(task.QuestID)).Render(marker))
-		lines = append(lines, m.mark(taskZone(column, task), dot+" "+name))
+		if m.marked[task.ID] {
+			dot = cyan(markGlyph)
+		}
+		lines = append(lines, m.mark(taskZone(column, task), dot+" "+paint(rows[0])))
+		for _, row := range rows[1:] {
+			lines = append(lines, m.mark(taskZone(column, task), "  "+paint(row)))
+		}
 	}
 	if len(tasks) == 0 {
 		lines = append(lines, dim("·"))
@@ -118,7 +137,7 @@ func (m model) planColumn(column string, heading string, tasks []domain.Task, wi
 	if len(tasks) > limit {
 		lines = append(lines, dim(fmt.Sprintf("%d–%d/%d", start+1, end, len(tasks))))
 	}
-	style := lipgloss.NewStyle().Width(width).Height(height).Padding(1, 2).
+	style := lipgloss.NewStyle().Width(width).Height(height).Padding(0, 1).
 		Border(lipgloss.RoundedBorder()).BorderForeground(border).Background(panel)
 	if selected {
 		style = style.BorderForeground(orange)
@@ -128,6 +147,20 @@ func (m model) planColumn(column string, heading string, tasks []domain.Task, wi
 		}
 	}
 	return style.Render(strings.Join(lines, "\n"))
+}
+
+// planTotal sums the estimates of a column's open tasks.
+func planTotal(tasks []domain.Task) string {
+	minutes := 0
+	for _, t := range tasks {
+		if !t.Done {
+			minutes += t.EstimateMin
+		}
+	}
+	if minutes == 0 {
+		return ""
+	}
+	return "Σ " + domain.HumanDuration(int64(minutes)*60)
 }
 
 // cellPainter styles every fragment of a calendar cell with the same background,
@@ -181,8 +214,13 @@ func (m model) calendarCell(day time.Time, minute, width int, cursor bool) strin
 
 	var out strings.Builder
 	used := 0
+	// Week columns keep their last cell free so neighbouring days never touch.
+	limit := width
+	if !m.calendarDayView && width > 6 {
+		limit = width - 1
+	}
 	write := func(fg color.Color, bold bool, s string) {
-		s = ansi.Truncate(s, max(0, width-used), "…")
+		s = ansi.Truncate(s, max(0, limit-used), "…")
 		used += ansi.StringWidth(s)
 		out.WriteString(painter.paint(fg, bold, s))
 	}
@@ -205,11 +243,7 @@ func (m model) calendarCell(day time.Time, minute, width int, cursor bool) strin
 				write(muted, false, singleLine(item.Title))
 				continue
 			}
-			marker := "◇"
-			if item.Actual {
-				marker = "◆"
-			}
-			write(fg, true, marker+" ")
+			write(fg, true, itemMarker(item)+" ")
 			write(muted, false, item.Start.In(loc).Format("15:04")+"–"+item.End.In(loc).Format("15:04")+" ")
 			write(pale, true, singleLine(item.Title))
 			if task, ok := m.taskByID(item.TaskID); ok && task.QuestName != "" {
@@ -225,24 +259,24 @@ func (m model) calendarCell(day time.Time, minute, width int, cursor bool) strin
 		if len(items) > 1 {
 			more = fmt.Sprintf(" +%d", len(items)-1)
 		}
-		titleWidth := max(1, width-used-2-ansi.StringWidth(more))
+		titleWidth := max(1, limit-used-2-ansi.StringWidth(more))
 		if start.Before(slotStart) {
 			// Continuation of a block that began earlier: draw a bar instead of repeating the title.
 			write(fg, false, "┃")
 			if more != "" {
 				write(muted, false, more)
 			}
-		} else {
-			marker := "◇"
-			if item.Actual {
-				marker = "◆"
+			if nowSlot {
+				// The now line runs on through blocks that are in progress.
+				write(orange, false, " "+strings.Repeat("━", max(0, limit-used-1)))
 			}
-			write(fg, true, marker+" ")
+		} else {
+			write(fg, true, itemMarker(item)+" ")
 			write(pale, false, ansi.Truncate(singleLine(item.Title), titleWidth, "…"))
 			write(muted, false, more)
 		}
 	} else if nowSlot {
-		write(orange, false, strings.Repeat("━", max(0, width-used-1)))
+		write(orange, false, strings.Repeat("━", max(0, limit-used)))
 	}
 	if pad := width - used; pad > 0 {
 		out.WriteString(painter.paint(pale, false, strings.Repeat(" ", pad)))
@@ -344,7 +378,11 @@ func (m model) calendarGrid(totalWidth int) string {
 	legend := lipgloss.NewStyle().Foreground(amber).Render("◇") + dim(T(" planned   ")) +
 		lipgloss.NewStyle().Foreground(teal).Render("◆") + dim(T(" worked   ")) +
 		lipgloss.NewStyle().Foreground(red).Render("!") + dim(T(" conflict   ")) +
-		accent("━") + dim(T(" now")) + dim(fmt.Sprintf(T("   ·   %d min per row"), m.step()))
+		accent("━") + dim(T(" now"))
+	if m.hasBusyItems() {
+		legend += "   " + lipgloss.NewStyle().Foreground(muted).Render(busyGlyph) + dim(" "+T("Busy"))
+	}
+	legend += dim(fmt.Sprintf(T("   ·   %d min per row"), m.step()))
 	out := heading + "\n" + legend + "\n" + strings.Repeat(" ", gutter)
 	for i := 0; i < count; i++ {
 		day := first.AddDate(0, 0, i)
