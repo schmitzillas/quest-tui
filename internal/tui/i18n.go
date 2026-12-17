@@ -95,10 +95,10 @@ var germanErrors = map[string]string{
 	"choose a date before setting a start time":         "Erst ein Datum wählen, dann eine Startzeit",
 	"time must be HH:MM":                                "Uhrzeit bitte als HH:MM",
 	"estimate cannot be negative":                       "Die Schätzung darf nicht negativ sein",
-	"choose a task and an interval of up to seven days": "Task und Zeitraum bis sieben Tage wählen",
+	"choose a task and an interval of up to seven days": "Aufgabe und Zeitraum bis sieben Tage wählen",
 	"end must be after start":                           "Das Ende muss nach dem Start liegen",
 	"enter whole minutes or a duration such as":         "Ganze Minuten oder eine Dauer wie 20h oder 1h30m eingeben",
-	"task has tracked time or an active focus session":  "Der Task hat erfasste Zeit oder einen laufenden Fokus",
+	"task has tracked time or an active focus session":  "Die Aufgabe hat erfasste Zeit oder einen laufenden Fokus",
 	"weekly goal must be between":                       "Das Wochenziel muss zwischen 1 Minute und 168 Stunden liegen",
 	"invalid local time":                                "Ungültige Zeit (JJJJ-MM-TT HH:MM)",
 	"ambiguous local time":                              "Mehrdeutige Zeit wegen Zeitumstellung (mit Offset angeben)",
@@ -109,12 +109,29 @@ var germanErrors = map[string]string{
 }
 
 var german = map[string]string{
+	// Planning tools, Focus picker and Quests columns
+	"    … %d more": "    … %d weitere", "%d marked · B batch actions": "%d markiert · B Mehrfachaktionen", "%d open": "%d offen",
+	"%d tasks": "%d Aufgaben", "%d tasks changed · u undo": "%d Aufgaben geändert · u rückgängig", "%d tasks deleted": "%d Aufgaben gelöscht",
+	"%s free after planning": "danach %s frei", "15 minutes or less": "15 Minuten oder weniger",
+	"Delete %d tasks? This cannot be undone.":      "%d Aufgaben löschen? Das lässt sich nicht rückgängig machen.",
+	"Includes unfinished tasks from earlier days.": "Mit unerledigten Aufgaben früherer Tage.", "Marks cleared": "Markierungen entfernt",
+	"No active focus session.": "Kein laufender Fokus.", "No tasks": "Keine Aufgaben", "No tasks marked": "Keine Aufgaben markiert",
+	"Not planned": "Nicht eingeplant", "Nothing open today. Plan a task on Home or Plan, then press f.": "Heute ist nichts offen. Aufgabe auf Start oder Plan anlegen, dann f drücken.",
+	"Open · next": "Offen · nächste", "Proposal": "Vorschlag", "Save the current search „%s“": "Aktuelle Suche „%s“ speichern",
+	"Saved searches": "Gespeicherte Suchen", "Start with": "Beginnen mit", "This week": "Diese Woche",
+	"Total": "Gesamt", "apply": "übernehmen", "archived": "archiviert", "auto-plan day": "Tag automatisch planen",
+	"back, timer keeps running": "zurück, Timer läuft weiter", "batch actions on marked tasks": "Mehrfachaktionen für markierte Aufgaben",
+	"clear marks": "Markierungen löschen", "does not fit into 09:00–17:00": "passt nicht in 09:00–17:00", "mark for batch actions": "für Mehrfachaktionen markieren",
+	"nothing open": "nichts offen", "planned %s of %s free": "verplant %s von %s frei", "reschedule overdue tasks": "überfällige Aufgaben neu planen",
+	"sample task": "Beispielaufgabe", "saved filters": "gespeicherte Filter", "search": "Suche", "skip": "überspringen", "slot": "Platz",
+	"start focus": "Fokus starten", "waits for ": "wartet auf ", "weekly review": "Wochenrückblick", "zen focus": "Zen-Modus",
+	"Apply": "Übernehmen", "Quests": "Missionen", "Save search": "Suche speichern", "%d marked: batch actions": "%d markiert: Mehrfachaktionen", "„%s“ in slot 6–9": "„%s“ auf Platz 6–9",
 	"Busy":          "Belegt",
-	"Auto-plan day": "Tag automatisch planen", "Batch actions": "Mehrfachauswahl", "Mark task": "Aufgabe markieren", "Reschedule overdue tasks": "Überfällige Aufgaben neu planen", "Saved filters": "Gespeicherte Filter", "Weekly trends": "Wochentrends", "Welcome": "Willkommen", "Zen focus": "Zen-Modus",
+	"Auto-plan day": "Tag automatisch planen", "Batch actions": "Mehrfachaktionen", "Mark task": "Aufgabe markieren", "Reschedule overdue tasks": "Überfällige Aufgaben neu planen", "Saved filters": "Gespeicherte Filter", "Weekly trends": "Wochentrends", "Welcome": "Willkommen", "Zen focus": "Zen-Modus",
 	"Plan your first day": "Plane deinen ersten Tag", "Enter to edit a sample task": "Enter zum Bearbeiten einer Beispielaufgabe", "Plan my week": "Meine Woche planen", "Mark tasks first": "Zuerst Aufgaben markieren", "High priority": "Hohe Priorität", "Blocked": "Blockiert", "Save current search": "Aktuelle Suche speichern", "free": "frei", "Waiting": "Wartend", "Nothing to schedule": "Keine Aufgaben einzuplanen", "Week     Planned / Actual     Difference": "Woche    Plan / Ist     Differenz", "Estimate / Actual": "Schätzung / Ist", "No undo": "Nicht rückgängig zu machen",
 	// Views
 	"HOME": "START", "PLAN": "PLAN", "CALENDAR": "KALENDER", "FOCUS": "FOKUS", "QUESTS": "MISSIONEN", "REVIEW": "RÜCKBLICK",
-	"View": "Ansicht", "Command": "Befehl", "Task": "Task", "Quest": "Mission",
+	"View": "Ansicht", "Command": "Befehl", "Task": "Aufgabe", "Quest": "Mission",
 
 	// Status messages
 	"Saved": "Gespeichert", "Saved · u undo": "Gespeichert · u rückgängig", "Added · u undo": "Hinzugefügt · u rückgängig",
@@ -127,19 +144,19 @@ var german = map[string]string{
 	"A block needs at least a few minutes":                              "Ein Block braucht mindestens ein paar Minuten",
 	"Zoom: %d minutes per row":                                          "Zoom: %d Minuten pro Zeile",
 	"Planned %s  %s–%s · J/K move · +/- length":                         "Geplant: %s  %s–%s · J/K verschieben · +/- Länge",
-	"This block comes from the task's start time · e on Home clears it": "Dieser Block stammt aus der Startzeit des Tasks · mit e auf Start entfernen",
+	"This block comes from the task's start time · e on Home clears it": "Dieser Block stammt aus der Startzeit der Aufgabe · mit e auf Start entfernen",
 	"Minutes worked on %s, e.g. 45 or 1h30m":                            "Gearbeitete Zeit an %s, z. B. 45 oder 1h30m",
 	"Enter whole minutes or a duration such as 20h":                     "Ganze Minuten oder eine Dauer wie 20h",
 	"daily / weekdays / weekly / monthly / off":                         "daily / weekdays / weekly / monthly / off (täglich / werktags / wöchentlich / monatlich / aus)",
-	"enter a valid task ID":                                             "Bitte eine gültige Task-ID eingeben", "enter more than zero minutes": "Bitte mehr als null Minuten eingeben",
+	"enter a valid task ID":                                             "Bitte eine gültige Aufgaben-ID eingeben", "enter more than zero minutes": "Bitte mehr als null Minuten eingeben",
 	"estimate must be a whole number of minutes": "Die Schätzung muss eine ganze Minutenzahl sein",
 	"quest budget is too large":                  "Das Missionsbudget ist zu groß",
-	"Delete task %q?":                            "Task %q löschen?", "Delete block %q %s?": "Block %q %s löschen?",
+	"Delete task %q?":                            "Aufgabe %q löschen?", "Delete block %q %s?": "Block %q %s löschen?",
 	" yes · any other key cancels": " ja · jede andere Taste bricht ab",
 	"Done":                         "Erledigt", "Reopened": "Wieder geöffnet", "Completed": "Abgeschlossen", "Archived": "Archiviert", "Restored": "Wiederhergestellt",
 	"done": "erledigt", "reopened": "wieder geöffnet", "delete ": "löschen: ", "move ": "verschieben: ", "edit ": "bearbeiten: ",
 	"delete block": "Block löschen", "move block": "Block verschieben", "resize block": "Blocklänge ändern", "edit block": "Block bearbeiten",
-	"plan block": "Block planen", "reorder": "Reihenfolge", "new task": "neuer Task",
+	"plan block": "Block planen", "reorder": "Reihenfolge", "new task": "neue Aufgabe",
 	"complete": "abschließen", "reopen": "wieder öffnen", "archive": "archivieren", "restore": "wiederherstellen",
 
 	// Prompts and forms
@@ -149,20 +166,20 @@ var german = map[string]string{
 	"Title": "Titel", "Notes": "Notizen", "Date (empty for inbox)": "Datum (leer = Inbox)", "Start (HH:MM)": "Start (HH:MM)",
 	"Estimate (minutes)": "Schätzung (Minuten)", "Quest (ID or name)": "Mission (ID oder Name)", "Name": "Name",
 	"Description": "Beschreibung", "Color": "Farbe", "Icon": "Symbol", "Time budget (0 clears)": "Zeitbudget (0 entfernt)",
-	"Task ID": "Task-ID", "Start": "Start", "End": "Ende",
+	"Task ID": "Aufgaben-ID", "Start": "Start", "End": "Ende",
 
 	// Key hints
 	"next field": "nächstes Feld", "clear": "leeren", "save": "speichern", "cancel": "abbrechen", "help": "Hilfe", "more": "mehr",
 	"select": "auswählen", "open": "öffnen", "close": "schließen", "scroll": "blättern", "filter": "filtern", "choose": "übernehmen",
 	"type": "tippen", "day": "Tag", "week": "Woche", "today": "heute", "tomorrow": "morgen", "next week": "nächste Woche",
-	"inbox": "Inbox", "move": "verschieben", "switch view": "Ansicht wechseln", "search tasks, quests, commands": "Tasks, Missionen, Befehle suchen",
-	"command palette": "Befehlspalette", "jump to today / now": "zu heute / jetzt springen", "focus on selected task": "Fokus auf ausgewählten Task",
-	"switch focus to selected task": "Fokus auf ausgewählten Task wechseln", "stop focus and save time": "Fokus stoppen und Zeit speichern",
+	"inbox": "Inbox", "move": "verschieben", "switch view": "Ansicht wechseln", "search tasks, quests, commands": "Aufgaben, Missionen, Befehle suchen",
+	"command palette": "Befehlspalette", "jump to today / now": "zu heute / jetzt springen", "focus on selected task": "Fokus auf ausgewählte Aufgabe",
+	"switch focus to selected task": "Fokus auf ausgewählte Aufgabe wechseln", "stop focus and save time": "Fokus stoppen und Zeit speichern",
 	"undo last change": "letzte Änderung rückgängig", "new quest": "neue Mission", "back / cancel": "zurück / abbrechen", "quit": "beenden",
 	"new": "neu", "edit": "bearbeiten", "focus": "Fokus", "log time": "Zeit nachtragen", "repeat": "wiederholen", "delete": "löschen",
 	"undo": "rückgängig", "inbox column": "Inbox-Spalte", "back to days": "zurück zu den Tagen", "day view": "Tagesansicht",
 	"week view": "Wochenansicht", "length": "Länge", "block ±day": "Block ±Tag", "zoom": "Zoom", "edit block ": "Block bearbeiten",
-	"move block to day": "Block auf Tag verschieben", "task done": "Task erledigt", "log work": "Arbeit nachtragen",
+	"move block to day": "Block auf Tag verschieben", "task done": "Aufgabe erledigt", "log work": "Arbeit nachtragen",
 	"next overlapping block": "nächster überlappender Block", "time": "Zeit", "pause/resume": "Pause/weiter",
 	"save and complete": "speichern und abschließen", "save and stop": "speichern und stoppen", "home, timer keeps running": "Start, Timer läuft weiter",
 	"back": "zurück", "details": "Details", "complete/reopen": "abschließen/öffnen", "archive/restore": "archivieren/zurückholen",
@@ -170,10 +187,10 @@ var german = map[string]string{
 	"KEYBOARD SHORTCUTS": "TASTENKÜRZEL",
 
 	// Home
-	"Inbox": "Inbox", "No unscheduled tasks. Press n to add one.": "Keine Tasks ohne Datum. Mit n anlegen.",
+	"Inbox": "Inbox", "No unscheduled tasks. Press n to add one.": "Keine Aufgaben ohne Datum. Mit n anlegen.",
 	"Today ": "Heute ", "  ·  Week ": "  ·  Woche ", "Quest work": "Missionsarbeit", "Other": "Sonstiges",
-	"  Tasks %d–%d of %d": "  Tasks %d–%d von %d", "  No quest work. Press n to add.": "  Keine Missionsarbeit. Mit n anlegen.",
-	"  No other tasks.": "  Keine weiteren Tasks.", "Timeline": "Zeitleiste", "  Nothing scheduled.": "  Nichts geplant.", "now ": "jetzt ",
+	"  Tasks %d–%d of %d": "  Aufgaben %d–%d von %d", "  No quest work. Press n to add.": "  Keine Missionsarbeit. Mit n anlegen.",
+	"  No other tasks.": "  Keine weiteren Aufgaben.", "Timeline": "Zeitleiste", "  Nothing scheduled.": "  Nichts geplant.", "now ": "jetzt ",
 
 	// Plan, calendar, picker, mover
 	"INBOX %d": "INBOX %d", "  ·  Inbox %d ": "  ·  Inbox %d ", " planned   ": " geplant   ", " worked   ": " gearbeitet   ",
@@ -182,12 +199,12 @@ var german = map[string]string{
 	"Not yet planned": "Noch nicht eingeplant", "+%d more": "+%d weitere", "Everything is planned ✓": "Alles eingeplant ✓",
 	"  %d open": "  %d offen", " plans at ": " plant um ",
 	"PLAN A BLOCK": "BLOCK PLANEN", "LOG WORKED TIME": "ARBEIT NACHTRAGEN", "Already planned": "Schon eingeplant", "Other days": "Andere Tage",
-	"No open tasks match. Esc closes, n on Home adds one.": "Keine passenden offenen Tasks. Esc schließt, n auf Start legt einen an.",
+	"No open tasks match. Esc closes, n on Home adds one.": "Keine passenden offenen Aufgaben. Esc schließt, n auf Start legt eine an.",
 	" (no estimate)": " (ohne Schätzung)", "MOVE": "VERSCHIEBEN", " (today)": " (heute)", " (tomorrow)": " (morgen)",
 
 	// Focus
-	"No active focus session.\n\nSelect a task on Home or Plan and press f.": "Kein laufender Fokus.\n\nTask auf Start oder Plan wählen und f drücken.",
-	"Running": "Läuft", "Paused": "Pausiert", "Task #%d": "Task #%d",
+	"No active focus session.\n\nSelect a task on Home or Plan and press f.": "Kein laufender Fokus.\n\nAufgabe auf Start oder Plan wählen und f drücken.",
+	"Running": "Läuft", "Paused": "Pausiert", "Task #%d": "Aufgabe #%d",
 
 	// Quests and review
 	"No quests. Press n to add one.": "Keine Missionen. Mit n anlegen.", " archived": " archiviert",
@@ -198,7 +215,7 @@ var german = map[string]string{
 	"Daily work": "Arbeit pro Tag", "quest": "Mission", "other": "Sonstiges", "planned": "geplant",
 	"Hours by quest": "Zeit pro Mission", "No quest work this week.": "Diese Woche noch keine Missionsarbeit.",
 	"Four weeks": "Vier Wochen", "actual / planned · ▏ marks the plan": "Ist / geplant · ▏ markiert den Plan",
-	"Estimate vs actual": "Schätzung vs. Ist", "No tasks with time this week.": "Diese Woche keine Tasks mit Zeit.",
+	"Estimate vs actual": "Schätzung vs. Ist", "No tasks with time this week.": "Diese Woche keine Aufgaben mit Zeit.",
 	"Est.": "Schätz.", "Actual": "Ist",
 	"No time tracked or planned this week. f starts a focus timer, a logs time.": "Diese Woche nichts erfasst oder geplant. f startet einen Fokus, a trägt Zeit nach.",
 	"choose quest": "Mission wählen", "choose from list": "aus Liste wählen", "CHOOSE QUEST": "MISSION WÄHLEN",
@@ -232,12 +249,12 @@ var german = map[string]string{
 	"  ·  best day %s (%s)": "  ·  stärkster Tag %s (%s)", "no work booked": "keine Arbeit gebucht", " (quest %s, other %s)": " (Mission %s, Sonstiges %s)",
 	"Enter or click opens the day": "Enter oder Klick öffnet den Tag", "open day": "Tag öffnen", "year": "Jahr", "week review": "Wochenrückblick",
 	"active": "aktiv", "completed": "abgeschlossen",
-	"Linked tasks · estimate / actual": "Verknüpfte Tasks · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
+	"Linked tasks · estimate / actual": "Verknüpfte Aufgaben · Schätzung / Ist", "Review error: ": "Fehler im Rückblick: ",
 
 	// Palette
-	"Search tasks, quests and commands": "Tasks, Missionen und Befehle suchen", "Commands": "Befehle", "No matches": "Keine Treffer",
-	"New task": "Neuer Task", "New quest": "Neue Mission", "Open inbox": "Inbox öffnen", "Go to today": "Zu heute",
+	"Search tasks, quests and commands": "Aufgaben, Missionen und Befehle suchen", "Commands": "Befehle", "No matches": "Keine Treffer",
+	"New task": "Neue Aufgabe", "New quest": "Neue Mission", "Open inbox": "Inbox öffnen", "Go to today": "Zu heute",
 	"Edit selection": "Auswahl bearbeiten", "Start or open focus": "Fokus starten oder öffnen", "Stop focus session": "Fokus stoppen",
-	"Undo last change": "Letzte Änderung rückgängig", "Filter tasks in this view": "Tasks in dieser Ansicht filtern", "Keyboard shortcuts": "Tastenkürzel",
+	"Undo last change": "Letzte Änderung rückgängig", "Filter tasks in this view": "Aufgaben in dieser Ansicht filtern", "Keyboard shortcuts": "Tastenkürzel",
 	"Language: English / Deutsch": "Sprache: Deutsch / English",
 }

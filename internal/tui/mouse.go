@@ -128,6 +128,10 @@ func keyPress(key string) tea.KeyPressMsg {
 // hintKey turns a key label from the status bar into a key, or "" when it names several.
 func hintKey(label string) string {
 	first := strings.Fields(label)[0]
+	// "e/Enter" names one action with two keys; "h/l" names two actions.
+	if key, alt, ok := strings.Cut(first, "/"); ok && len([]rune(alt)) > 1 {
+		first = key
+	}
 	switch first {
 	case "Space":
 		return "space"
@@ -285,6 +289,20 @@ func (m model) click(zone string) (tea.Model, tea.Cmd) {
 
 // clickTask selects a task in the current list; a second click opens it.
 func (m *model) clickTask(id int64) {
+	if m.tab == tabFocus && !m.hasFocus {
+		// The empty Focus view lists the day's tasks: a second click starts one.
+		for i, task := range m.focusCandidates() {
+			if task.ID == id {
+				if m.selection == i {
+					m.startFocus()
+					return
+				}
+				m.selection = i
+				return
+			}
+		}
+		return
+	}
 	for i, task := range m.visibleTasks() {
 		if task.ID == id {
 			if m.selection == i {

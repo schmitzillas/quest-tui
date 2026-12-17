@@ -58,6 +58,11 @@ var globalBindings = []binding{
 	{"F", "switch focus to selected task", false},
 	{"s", "stop focus and save time", false},
 	{"u", "undo last change", false},
+	{"Z Ctrl+Z", "zen focus", false},
+	{"Ctrl+P", "auto-plan day", false},
+	{"Ctrl+R", "reschedule overdue tasks", false},
+	{"Ctrl+Y", "saved filters", false},
+	{"Ctrl+G", "weekly review", false},
 	{"N", "new quest", false},
 	{"Esc", "back / cancel", false},
 	{"?", "help", false},
@@ -66,7 +71,7 @@ var globalBindings = []binding{
 
 var listBindings = []binding{
 	{"n", "new", true},
-	{"e Enter", "edit", true},
+	{"e/Enter", "edit", true},
 	{"Space", "done", true},
 	{"m", "move", true},
 	{"f", "focus", true},
@@ -74,6 +79,8 @@ var listBindings = []binding{
 	{"r", "repeat", false},
 	{"#", "choose quest", true},
 	{"x", "delete", false},
+	{"M Alt+M", "mark for batch actions", false},
+	{"B Ctrl+B", "batch actions on marked tasks", false},
 	{"J/K", "reorder", false},
 	{"j/k", "select", false},
 	{"h/l", "day", false},
@@ -81,16 +88,24 @@ var listBindings = []binding{
 	{"u", "undo", true},
 }
 
+// batchHint puts the batch key first in the footer while tasks are marked.
+func (m model) batchHint(head []binding) []binding {
+	if len(m.marked) == 0 {
+		return head
+	}
+	return append([]binding{{"B", fmt.Sprintf(T("%d marked: batch actions"), len(m.marked)), true}}, head...)
+}
+
 func (m model) viewBindings() []binding {
 	switch m.tab {
 	case tabHome:
-		return append([]binding{{"i", "inbox", true}}, listBindings...)
+		return append(m.batchHint([]binding{{"i", "inbox", true}}), listBindings...)
 	case tabPlan:
 		label := T("inbox column")
 		if m.planInbox {
 			label = T("back to days")
 		}
-		return append([]binding{{"h/l", "day", true}, {"i", label, true}}, listBindings...)
+		return append(m.batchHint([]binding{{"h/l", "day", true}, {"i", label, true}}), listBindings...)
 	case tabCalendar:
 		view := T("day view")
 		if m.calendarDayView {
@@ -103,7 +118,7 @@ func (m model) viewBindings() []binding {
 			{"H/L", T("block ±day"), true},
 			{"d", view, true},
 			{"z", "zoom", true},
-			{"e Enter", T("edit block"), true},
+			{"e/Enter", T("edit block"), true},
 			{"m", T("move block to day"), false},
 			{"#", T("choose quest"), false},
 			{"Space", T("task done"), false},
@@ -116,13 +131,16 @@ func (m model) viewBindings() []binding {
 			{"u", "undo", true},
 		}
 	case tabFocus:
+		if !m.hasFocus {
+			return []binding{{"j/k", "select", true}, {"f/Enter", T("start focus"), true}}
+		}
 		return []binding{{"p", "pause/resume", true}, {"Space", T("save and complete"), true}, {"s", T("save and stop"), true}, {"Esc", T("home, timer keeps running"), true}}
 	case tabQuests:
 		if m.questDetails {
-			return []binding{{"j/k", "scroll", true}, {"v Esc", "back", true}, {"e", "edit", true}}
+			return []binding{{"j/k", "scroll", true}, {"v/Esc", "back", true}, {"e", "edit", true}}
 		}
 		return []binding{
-			{"v Enter", "details", true}, {"n", "new", true}, {"e", "edit", true},
+			{"v/Enter", "details", true}, {"n", "new", true}, {"e", "edit", true},
 			{"Space", "complete/reopen", true}, {"x", "archive/restore", true},
 			{"j/k", "select", false}, {"h/l", "week", false}, {"u", "undo", true},
 		}
@@ -159,7 +177,6 @@ func (m model) helpLines() []string {
 	for _, b := range m.viewBindings() {
 		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(T(b.label)))
 	}
-	lines = append(lines, "", "  Ctrl+P Plan · Ctrl+R Reschedule · Ctrl+Z Zen", "  Alt+M Mark · Ctrl+B Batch · Ctrl+G Trends · Ctrl+Y Filters")
 	lines = append(lines, "", section(T("Everywhere")))
 	for _, b := range globalBindings {
 		lines = append(lines, "  "+cyan(fmt.Sprintf("%-9s", b.keys))+" "+text(T(b.label)))
@@ -253,7 +270,8 @@ func (m *model) submitInput() {
 // handleKey dispatches a key press: global keys first, then the current view.
 func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	if tool, ok := map[string]string{"ctrl+p": "plan", "ctrl+r": "roll", "ctrl+z": "zen", "ctrl+b": "batch", "ctrl+g": "trends", "alt+m": "mark", "ctrl+y": "saved"}[key]; ok {
+	if tool, ok := map[string]string{"ctrl+p": "plan", "ctrl+r": "roll", "ctrl+z": "zen", "Z": "zen", "ctrl+b": "batch", "B": "batch",
+		"ctrl+g": "trends", "alt+m": "mark", "M": "mark", "ctrl+y": "saved"}[key]; ok {
 		m.openTool(tool)
 		return m, nil
 	}
@@ -496,6 +514,17 @@ func (m *model) calendarKey(key string) {
 }
 
 func (m *model) focusKey(key string) {
+	if !m.hasFocus {
+		switch key {
+		case "j", "down":
+			m.moveSelection(1, len(m.focusCandidates()))
+		case "k", "up":
+			m.moveSelection(-1, len(m.focusCandidates()))
+		case "enter", "space":
+			m.startFocus()
+		}
+		return
+	}
 	switch key {
 	case "p":
 		m.toggleFocusPause()

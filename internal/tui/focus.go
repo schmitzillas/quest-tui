@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/schmitzillas/quest-tui/internal/domain"
+	"github.com/schmitzillas/quest-tui/internal/service"
 )
 
 func (m *model) refreshFocus() {
@@ -85,7 +87,7 @@ func (m *model) changeFocus(action domain.FocusAction) {
 
 func (m model) focus() string {
 	if !m.hasFocus {
-		return box(T("No active focus session.\n\nSelect a task on Home or Plan and press f."), min(60, m.width-8))
+		return m.focusPicker()
 	}
 	name := fmt.Sprintf(T("Task #%d"), m.active.TaskID)
 	quest := ""
@@ -168,4 +170,51 @@ func (m *model) beginStopForm(complete bool) {
 			T("When did you really stop? Enter a time such as 17:30, or now to book everything.")}
 	m.form.cursor = len([]rune(m.form.fields[0].value))
 	m.message = ""
+}
+
+// focusCandidates are the open tasks of the selected day, quest work first.
+func (m model) focusCandidates() []domain.Task {
+	day := m.day.Format(service.DayLayout)
+	var quest, other []domain.Task
+	for _, t := range m.tasks {
+		if t.Day != day || t.Done {
+			continue
+		}
+		if t.QuestID != nil {
+			quest = append(quest, t)
+		} else {
+			other = append(other, t)
+		}
+	}
+	return append(quest, other...)
+}
+
+// focusPicker replaces an empty Focus view with the day's tasks to start from.
+func (m model) focusPicker() string {
+	width := min(72, max(20, m.width-8))
+	candidates := m.focusCandidates()
+	lines := []string{dim(T("No active focus session.")), ""}
+	if len(candidates) == 0 {
+		lines = append(lines, text(T("Nothing open today. Plan a task on Home or Plan, then press f.")))
+		return lipgloss.PlaceHorizontal(max(1, m.width), lipgloss.Center, box(strings.Join(lines, "\n"), width))
+	}
+	lines = append(lines, section(T("Start with")), "")
+	limit := max(1, m.bodyHeight()-10)
+	first, last := m.visibleRange(len(candidates), limit)
+	for i := first; i < last; i++ {
+		t := candidates[i]
+		cursor, name := "  ", text(singleLine(t.Title))
+		if i == m.selection {
+			cursor, name = accent("› "), accent(singleLine(t.Title))
+		}
+		line := cursor + name
+		if t.EstimateMin > 0 {
+			line += dim("  " + domain.HumanDuration(int64(t.EstimateMin)*60))
+		}
+		if t.QuestName != "" {
+			line += "  " + lipgloss.NewStyle().Foreground(m.taskQuestColor(t.QuestID)).Render("● "+singleLine(t.QuestName))
+		}
+		lines = append(lines, m.mark(fmt.Sprintf("task:%d", t.ID), ansi.Truncate(line, boxInner(width), "…")))
+	}
+	return lipgloss.PlaceHorizontal(max(1, m.width), lipgloss.Center, box(strings.Join(lines, "\n"), width))
 }

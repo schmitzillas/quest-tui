@@ -67,18 +67,25 @@ func (m model) home() string {
 
 	wide := m.width >= 95
 	boxHeight := m.bodyHeight() - 3
-	limit := max(1, boxHeight-9)
+	inbox := m.inboxPreview(wide)
+	limit := max(1, boxHeight-9-len(inbox))
 	if !wide {
-		limit = max(1, m.bodyHeight()/2-6)
+		limit = max(1, m.bodyHeight()/2-6-len(inbox))
 	}
 	tasks := m.visibleTasks()
 	first, last := m.visibleRange(len(tasks), limit)
+	// Lines are cut to the box: a wrapped line would push the layout down.
+	lineWidth := m.width
+	if wide {
+		lineWidth = boxInner(max(36, m.width*55/100))
+	}
 	var quest, other []string
 	for i := first; i < last; i++ {
+		line := ansi.Truncate(m.taskLine(tasks[i], i), lineWidth, "…")
 		if tasks[i].QuestID != nil {
-			quest = append(quest, m.taskLine(tasks[i], i))
+			quest = append(quest, line)
 		} else {
-			other = append(other, m.taskLine(tasks[i], i))
+			other = append(other, line)
 		}
 	}
 	left := section(T("Quest work")) + "\n"
@@ -92,6 +99,9 @@ func (m model) home() string {
 		other = append(other, dim(T("  No other tasks.")))
 	}
 	left += strings.Join(quest, "\n") + "\n\n" + section(T("Other")) + "\n" + strings.Join(other, "\n")
+	if len(inbox) > 0 {
+		left += "\n\n" + strings.Join(inbox, "\n")
+	}
 
 	if !wide {
 		used := 3 + strings.Count(left, "\n") + 1 + 2
@@ -104,6 +114,33 @@ func (m model) home() string {
 	right := section(T("Timeline")) + "\n" + strings.Join(m.timeline(max(1, boxHeight-5), boxInner(rw), false), "\n")
 	return title + "\n\n" + lipgloss.JoinHorizontal(lipgloss.Top,
 		boxSized(left, w, boxHeight), "  ", boxSized(right, rw, boxHeight))
+}
+
+// inboxPreview reminds Home of unscheduled tasks: a heading with the count
+// and, when there is room, the first few titles. Empty when the inbox is.
+func (m model) inboxPreview(wide bool) []string {
+	var open []domain.Task
+	for _, t := range m.tasks {
+		if t.Day == "" && !t.Done {
+			open = append(open, t)
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	head := section("Inbox") + "  " + dim(fmt.Sprintf("%d · ", len(open))) + m.mark("key:i", cyan("i")+dim(" "+T("open")))
+	if !wide {
+		return []string{head}
+	}
+	lines := []string{head}
+	for i, t := range open {
+		if i == 3 {
+			lines = append(lines, dim(fmt.Sprintf(T("    … %d more"), len(open)-3)))
+			break
+		}
+		lines = append(lines, dim("    · "+singleLine(t.Title)))
+	}
+	return lines
 }
 
 // goalMeter is a small progress bar toward the weekly Quest Work goal.
@@ -178,7 +215,34 @@ func (m model) timeline(rows, width int, compact bool) []string {
 	return out
 }
 
+// busyGlyph marks imported appointments: they are not blocks of your own.
+const busyGlyph = "░" // ▒ already means other work in the mono review
+
+func isBusy(item domain.CalendarItem) bool { return item.TaskID == 0 && !item.Actual }
+
+func itemMarker(item domain.CalendarItem) string {
+	switch {
+	case item.Actual:
+		return "◆"
+	case isBusy(item):
+		return busyGlyph
+	}
+	return "◇"
+}
+
+func (m model) hasBusyItems() bool {
+	for _, item := range m.calendarItems {
+		if isBusy(item) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m model) itemColor(item domain.CalendarItem) lipgloss.Style {
+	if isBusy(item) {
+		return lipgloss.NewStyle().Foreground(muted)
+	}
 	if item.Actual {
 		return lipgloss.NewStyle().Foreground(teal)
 	}
@@ -194,15 +258,31 @@ func (m model) itemColor(item domain.CalendarItem) lipgloss.Style {
 }
 
 func (m model) itemLabel(item domain.CalendarItem) string {
-	marker := "◇"
-	if item.Actual {
-		marker = "◆"
-	}
-	return m.itemColor(item).Render(marker+" "+item.Start.In(m.day.Location()).Format("15:04")) + " " + text(singleLine(item.Title))
+	return m.itemColor(item).Render(itemMarker(item)+" "+item.Start.In(m.day.Location()).Format("15:04")) + " " + text(singleLine(item.Title))
 }
 
 func (m model) continuation(item domain.CalendarItem) string {
 	return m.itemColor(item).Render("┃ ") + dim(singleLine(item.Title))
+}
+
+// Status glyphs that appear nowhere else: the calendar uses ◆ for worked
+// time and ! for conflicts.
+const (
+	blockedGlyph = "⊘"
+	markGlyph    = "▪"
+)
+
+// waitingLabel names what a blocked task waits for.
+func (m model) waitingLabel(id int64) string {
+	var names []string
+	for _, need := range m.blocked[id] {
+		if t, ok := m.taskByID(need); ok {
+			names = append(names, ansi.Truncate(singleLine(t.Title), 24, "…"))
+		} else {
+			names = append(names, fmt.Sprintf("#%d", need))
+		}
+	}
+	return T("waits for ") + strings.Join(names, ", ")
 }
 
 func (m model) taskLine(t domain.Task, index int) string {
@@ -212,17 +292,21 @@ func (m model) taskLine(t domain.Task, index int) string {
 	} else if t.Recurring {
 		mark = "↻"
 	}
-	if len(m.blocked[t.ID]) > 0 && !t.Done {
-		mark = "!"
+	blocked := len(m.blocked[t.ID]) > 0 && !t.Done
+	if blocked {
+		mark = blockedGlyph
 	}
-	if m.marked[t.ID] {
-		mark = "◆"
-	}
-	cursor := "  "
+	// The cursor column carries the selection and the batch mark, so the
+	// status glyph keeps showing whether a task is done, recurring or blocked.
+	pointer, flag := " ", " "
 	name := text(singleLine(t.Title))
 	if index == m.selection {
-		cursor, name = accent("› "), accent(singleLine(t.Title))
+		pointer, name = accent("›"), accent(singleLine(t.Title))
 	}
+	if m.marked[t.ID] {
+		flag = cyan(markGlyph)
+	}
+	cursor := pointer + flag
 	if t.Done {
 		name = lipgloss.NewStyle().Foreground(muted).Strikethrough(true).Render(singleLine(t.Title))
 	}
@@ -236,6 +320,9 @@ func (m model) taskLine(t domain.Task, index int) string {
 	}
 	if t.QuestName != "" {
 		line += "  " + lipgloss.NewStyle().Foreground(m.taskQuestColor(t.QuestID)).Render("● "+singleLine(t.QuestName))
+	}
+	if blocked {
+		line += "  " + dim(m.waitingLabel(t.ID))
 	}
 	return m.mark(fmt.Sprintf("task:%d", t.ID), line)
 }

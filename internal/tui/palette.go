@@ -32,7 +32,6 @@ var paletteCommands = []paletteItem{
 	{label: "Zen focus", key: "zen"},
 	{label: "Mark task", key: "mark"},
 	{label: "Batch actions", key: "batch"},
-	{label: "Weekly trends", key: "trends"},
 	{label: "Saved filters", key: "saved"},
 	{label: "Welcome", key: "welcome"},
 	{label: "New task", key: "new task"},
@@ -196,7 +195,7 @@ func (m model) openPaletteItem(item paletteItem) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch item.key {
-	case "plan", "roll", "zen", "mark", "batch", "trends", "saved", "welcome":
+	case "plan", "roll", "zen", "mark", "batch", "saved", "welcome":
 		m.openTool(item.key)
 	case "new task", "inbox":
 		m.tab, m.inbox, m.selection, m.search = tabHome, true, 0, ""

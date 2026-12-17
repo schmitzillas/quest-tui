@@ -24,26 +24,69 @@ func (m model) questView() string {
 		return m.reportViewport(m.questLines())
 	}
 	lines := []string{m.weekHeading(T("QUESTS")), ""}
-	first, last := m.visibleRange(len(m.questProgress), max(1, m.height-12))
+	first, last := m.visibleRange(len(m.questProgress), max(1, m.bodyHeight()-4))
+	nameWidth, peak, budgets := 8, int64(1), false
+	for _, q := range m.questProgress {
+		nameWidth = max(nameWidth, min(28, ansi.StringWidth(singleLine(q.Name))+4))
+		peak = max(peak, q.WeekSeconds)
+		budgets = budgets || q.BudgetMin > 0
+	}
+	totalWidth := 7
+	if budgets {
+		totalWidth = 14 // budget bar and hours
+	}
+	const barWidth = 10
+	pad := func(s string, w int) string {
+		s = ansi.Truncate(s, w, "…")
+		return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
+	}
+	lines = append(lines, dim("        "+pad(T("Quest"), nameWidth)+"  "+pad(T("This week"), barWidth+8)+"  "+
+		pad(T("Total"), totalWidth)+"  "+T("Open · next")))
 	for i := first; i < last; i++ {
 		q := m.questProgress[i]
+		c := questColor(q.ID, q.Color)
 		status := "●"
 		if q.Status == "completed" {
 			status = "✓"
 		}
-		if q.ArchivedAt != "" {
-			status += T(" archived")
-		}
 		if q.Icon != "" {
-			status += " " + singleLine(q.Icon)
+			status = singleLine(q.Icon)
 		}
 		cursor := "  "
+		name := text(pad(singleLine(q.Name), nameWidth))
 		if i == m.selection {
-			cursor = accent("› ")
+			cursor, name = accent("› "), accent(pad(singleLine(q.Name), nameWidth))
 		}
-		head := lipgloss.NewStyle().Foreground(questColor(q.ID, q.Color)).Render(status)
-		summary := fmt.Sprintf(T("  #%d · %s week · %s total"), q.ID, domain.HumanDuration(q.WeekSeconds), domain.HumanDuration(q.TotalSeconds))
-		lines = append(lines, m.mark(fmt.Sprintf("qrow:%d", i), ansi.Truncate(cursor+head+" "+text(singleLine(q.Name))+dim(summary), max(1, m.width), "…")))
+		if q.ArchivedAt != "" || q.Status == "completed" {
+			name = dim(pad(singleLine(q.Name), nameWidth))
+		}
+		filled := 0
+		if q.WeekSeconds > 0 {
+			filled = max(1, int(q.WeekSeconds*barWidth/peak))
+		}
+		week := bar(filled, barWidth, c) + " " + text(pad(domain.HumanDuration(q.WeekSeconds), 7))
+		total := text(pad(domain.HumanDuration(q.TotalSeconds), 7))
+		if q.BudgetMin > 0 {
+			total = budgetBar(q.TotalSeconds, int64(q.BudgetMin)*60, 6, c) + " " + text(pad(domain.HumanDuration(q.TotalSeconds), 7))
+		} else if budgets {
+			total += strings.Repeat(" ", 7)
+		}
+		open := m.questOpen[q.ID]
+		rest := dim(T("nothing open"))
+		switch {
+		case q.ArchivedAt != "":
+			rest = dim(T("archived"))
+		case q.Status == "completed":
+			rest = dim(T("completed"))
+		case open.count > 0:
+			rest = text(fmt.Sprintf(T("%d open"), open.count))
+			if open.next.ID != 0 {
+				rest += dim(" · " + singleLine(open.next.Title) + " (" + dayLabel(open.next.Day, m.day.Location()) + ")")
+			}
+		}
+		id := dim(pad(fmt.Sprintf("#%d", q.ID), 4))
+		line := cursor + lipgloss.NewStyle().Foreground(c).Render(status) + " " + id + name + "  " + week + "  " + total + "  " + rest
+		lines = append(lines, m.mark(fmt.Sprintf("qrow:%d", i), ansi.Truncate(line, max(1, m.width), "…")))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -129,4 +172,32 @@ func (m model) reportViewport(lines []string) string {
 		visible = append(visible, dim(fmt.Sprintf("  ↕ %d–%d / %d · j/k", first+1, last, len(lines))))
 	}
 	return strings.Join(visible, "\n")
+}
+
+// questTasks summarises a quest's open tasks for the Quests view.
+type questTasks struct {
+	count int
+	next  domain.Task // earliest dated open task, else the first undated one
+}
+
+func openByQuest(tasks []domain.Task) map[int64]questTasks {
+	out := map[int64]questTasks{}
+	for _, t := range tasks {
+		if t.Done || t.QuestID == nil {
+			continue
+		}
+		q := out[*t.QuestID]
+		q.count++
+		switch {
+		case q.next.ID == 0:
+			q.next = t
+		case t.Day != "" && (q.next.Day == "" || t.Day < q.next.Day):
+			q.next = t
+		case t.Day == q.next.Day && t.StartAt != "" && (q.next.StartAt == "" || t.StartAt < q.next.StartAt):
+			// On the same day a task with a time comes before one without.
+			q.next = t
+		}
+		out[*t.QuestID] = q
+	}
+	return out
 }

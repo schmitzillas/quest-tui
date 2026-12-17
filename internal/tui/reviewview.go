@@ -27,15 +27,18 @@ func (m model) reviewLines() []string {
 	if width >= 100 {
 		left := width*58/100 - 1
 		right := width - left - 2
-		chartHeight := 7
-		bottom := 2 + max(len(m.weeklyReview.History)+2, min(len(m.weeklyReview.Tasks), 6)+3) + 2
+		trend, estimates := m.trend(boxInner(left)), m.estimateTable(boxInner(right), 6)
+		bottom := 2 + max(strings.Count(trend, "\n"), strings.Count(estimates, "\n")) + 1
+		// The chart gives up rows first so the review fits without scrolling.
+		used := strings.Count(strings.Join(blocks, "\n"), "\n") + 1 + 7 + bottom
+		chartHeight := max(4, min(7, m.reportHeight()-used))
 		blocks = append(blocks,
 			lipgloss.JoinHorizontal(lipgloss.Top,
 				boxTight(m.weekChart(boxInner(left), chartHeight), left, chartHeight+7), "  ",
 				boxTight(m.questBars(boxInner(right)), right, chartHeight+7)),
 			lipgloss.JoinHorizontal(lipgloss.Top,
-				boxTight(m.trend(boxInner(left)), left, bottom), "  ",
-				boxTight(m.estimateTable(boxInner(right), 6), right, bottom)))
+				boxTight(trend, left, bottom), "  ",
+				boxTight(estimates, right, bottom)))
 	} else {
 		blocks = append(blocks,
 			boxTight(m.weekChart(boxInner(width), 6), width, 0),
@@ -153,9 +156,13 @@ func (m model) weekChart(width, height int) string {
 				c, glyph = teal, otherGlyph(glyph)
 			}
 			bar := lipgloss.NewStyle().Foreground(c).Render(strings.Repeat(glyph, barWidth))
-			planned := eighths[cell(day.Planned, row)]
-			if theme == themeMono && planned != " " {
-				planned = "┊" // a dotted line keeps the plan apart from worked time
+			// The plan is a thin line beside the bar, as the legend shows it.
+			planned := " "
+			if cell(day.Planned, row) > 0 {
+				planned = "▏"
+				if theme == themeMono {
+					planned = "┊" // a dotted line keeps the plan apart from worked time
+				}
 			}
 			plan := lipgloss.NewStyle().Foreground(muted).Render(planned)
 			line.WriteString(" " + bar + plan + strings.Repeat(" ", max(0, colWidth-barWidth-2)))
